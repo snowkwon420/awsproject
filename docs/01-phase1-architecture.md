@@ -6,7 +6,7 @@ tags:
   - personal-project
   - eks
   - aws
-updated: 2026-12-18
+updated: 2026-12-19
 ---
 
 # Phase 1 설계 — EKS 기반 Retail Store 구축
@@ -194,10 +194,11 @@ Terraform(30-data) ──random_password──▶ Secrets Manager  retail/catalo
 | `10-network` | VPC, 서브넷, NAT, Gateway 엔드포인트 | 작업할 때만 | — |
 | `20-eks` | EKS, 노드 그룹, 애드온, Pod Identity 연결, Access Entries | 작업할 때만 | network |
 | `30-data` | RDS ×2, DynamoDB, ElastiCache, MQ, Secrets Manager, SG | 작업할 때만 | network, eks(노드 SG) |
-| `40-platform` | ArgoCD Helm 설치 + 루트 Application(app-of-apps) | 작업할 때만 | eks |
+| `40-platform` | ArgoCD Helm 설치 + 루트 Application(app-of-apps) + cluster secret(GitOps Bridge) | 작업할 때만 | network, eks, data |
 
 - 상태 파일: `s3://awsproject-tfstate-<account_id>/<layer>/terraform.tfstate`, `use_lockfile = true` (DynamoDB 락 테이블 없음)
-- 레이어 사이 값 전달: `terraform_remote_state`
+- 레이어 사이 값 전달: `terraform_remote_state`. 이름과 형식은 [04-interface-contract](04-interface-contract.md)
+- Terraform → gitops 값 전달: ArgoCD cluster secret annotation → [ADR-011](02-decision-log.md)
 - **Terraform이 설치하는 것은 ArgoCD까지**다. LBC, ESO, Rollouts, 모니터링, 앱은 모두 ArgoCD가 `gitops/`에서 설치한다. IAM 역할과 Pod Identity 연결은 Terraform이 만든다 → [ADR-004](02-decision-log.md)
 - 올리는 순서: `bootstrap`(최초 1회) → 10 → 20 → 30 → 40. 내리는 순서는 반대이고, 40을 destroy하기 전에 ArgoCD 앱을 먼저 지워 ALB와 TargetGroup이 고아 리소스로 남지 않게 한다
 

@@ -14,6 +14,8 @@ EKS 기반 AWS 인프라 구축과 운영 프로젝트. 샘플 앱은 [retail-st
 | [01-phase1-architecture](docs/01-phase1-architecture.md) | Phase 1 상세 설계 |
 | [02-decision-log](docs/02-decision-log.md) | ADR |
 | [03-cost-guardrails](docs/03-cost-guardrails.md) | 비용 절감 규칙, 예상 비용 |
+| [04-interface-contract](docs/04-interface-contract.md) | 레이어 사이 값 계약 |
+| [05-agent-workflow](docs/05-agent-workflow.md) | 에이전트 협업 규칙 |
 
 ## 구조
 ```

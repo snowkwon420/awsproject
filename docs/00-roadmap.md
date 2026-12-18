@@ -5,7 +5,7 @@ status: active
 tags:
   - personal-project
   - eks
-updated: 2026-12-18
+updated: 2026-12-19
 ---
 
 # EKS Retail Store 프로젝트 로드맵
@@ -19,6 +19,10 @@ updated: 2026-12-18
 - 단계마다 **문서 → 코드 → 검증** 순서로 진행한다. 완료 기준을 통과해야 다음 단계로 넘어간다
 - Terraform 레이어를 나눠서 필요할 때만 띄운다
 - EKS는 표준 지원 버전 중 N-1로 시작한다 (Phase 2 업그레이드 연습용)
+
+## 작업 방식
+- 역할별 서브에이전트로 나눠서 진행한다 → [05-agent-workflow](05-agent-workflow.md), ADR-010
+- Wave 0 (계약·에이전트 정의) ✅ → Wave 1 (코드 병렬 작성) → Wave 2 (사용자가 직접 apply) → Wave 3 (Phase 2·3 병렬)
 
 ## Phase 0. 준비
 - [ ] AWS 자격 증명 설정 (`aws configure sso` 또는 IAM 사용자)

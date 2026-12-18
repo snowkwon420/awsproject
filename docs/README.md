@@ -18,6 +18,8 @@ updated: 2026-12-19
 | [01-phase1-architecture](01-phase1-architecture.md) | Phase 1 상세 설계 |
 | [02-decision-log](02-decision-log.md) | ADR (기술 선택과 이유) |
 | [03-cost-guardrails](03-cost-guardrails.md) | 비용 규칙과 예상 비용 |
+| [04-interface-contract](04-interface-contract.md) | 레이어 사이 값 계약 (outputs, 이름, cluster secret) |
+| [05-agent-workflow](05-agent-workflow.md) | 에이전트 역할, 안전 규칙, 기록 규칙 |
 
 ## 과정 기록
 | 폴더 | 무엇을 | 언제 쓰나 |
@@ -27,6 +29,8 @@ updated: 2026-12-19
 | [concepts/](concepts/) | 작업하며 배운 개념을 내 말로 정리 | 새 개념을 이해했을 때 |
 | [retrospective/](retrospective/) | Phase 회고: 결과, 증빙, Top 3 문제, 설계와 달라진 점 | Phase가 끝날 때 |
 | [assets/](assets/) | 스크린샷, 그래프, 부하 테스트 결과 | 증빙이 필요할 때 |
+| [portfolio/](portfolio/) | 포트폴리오 첫 화면, STAR 사례, 이력서 문장, 증빙 체크리스트 | portfolio-coach가 Wave마다 |
+| [study/](study/) | 퀴즈, 실습 과제, 면접 예상 질문 | portfolio-coach가 Wave마다 |
 
 템플릿: [_templates/](_templates/)
 
@@ -39,6 +43,6 @@ updated: 2026-12-19
 6. 볼트 반영: `make sync-vault` (원본은 이 레포의 `docs/`)
 
 ## 번호 규칙
-- 트러블슈팅: `TS-001-<영문-slug>.md` (순서대로 번호)
-- 작업 일지: `YYYY-MM-DD-<topic>.md`
+- 트러블슈팅: `TS-001-<영문-slug>.md` (순서대로 번호). 에이전트가 쓴 초안은 `TS-draft-<agent>-<slug>.md`이고, 병합할 때 메인이 번호를 붙인다
+- 작업 일지: `YYYY-MM-DD-<topic>.md`, 에이전트가 쓰면 `YYYY-MM-DD-<agent>-<topic>.md`
 - 회고: `phaseN-retrospective.md`

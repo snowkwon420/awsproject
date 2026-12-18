@@ -6,7 +6,7 @@ tags:
   - personal-project
   - eks
   - adr
-updated: 2026-12-18
+updated: 2026-12-19
 ---
 
 # Decision Log (ADR)
@@ -24,6 +24,8 @@ updated: 2026-12-18
 | ADR-007 | 시크릿은 Secrets Manager + External Secrets Operator | 채택 | 2026-12-18 |
 | ADR-008 | 인입은 ALB Ingress 1개 공유 | 채택 | 2026-12-18 |
 | ADR-009 | CD는 GitHub Actions + ArgoCD + Argo Rollouts | 채택 | 2026-12-18 |
+| ADR-010 | 작업을 역할별 서브에이전트로 나누고, apply는 사용자가 직접 | 채택 | 2026-12-19 |
+| ADR-011 | Terraform → gitops 값 전달은 ArgoCD cluster secret annotation (GitOps Bridge) | 채택 | 2026-12-19 |
 
 ---
 
@@ -79,3 +81,17 @@ updated: 2026-12-18
 **CD는 GitHub Actions + ArgoCD + Argo Rollouts**
 - 결정: fork한 앱 레포의 GHA가 OIDC로 인증해 ECR에 푸시하고 → 이 레포 `gitops/`의 이미지 태그를 갱신하고 → ArgoCD가 동기화하고 → Rollouts가 카나리 분석 후 승격하거나 롤백한다.
 - 결과: 상세 설계는 Phase 3 문서에서 작성한다.
+
+## ADR-010
+**작업을 역할별 서브에이전트로 나누고, apply는 사용자가 직접**
+- 배경: Terraform 레이어 4개와 gitops를 혼자 순서대로 만들면 오래 걸린다. 코드 작성은 레이어별로 독립적이지만 apply는 순서가 있고 비용이 든다. 그리고 이 프로젝트는 포트폴리오이므로 기록과 학습을 빠뜨리면 안 된다.
+- 결정: 메인 세션과 7개 에이전트(infra-core, infra-data, platform-gitops, reviewer, reliability, cicd, portfolio-coach)로 나눈다. 레이어 사이 값은 [04-interface-contract](04-interface-contract.md)로 먼저 고정하고, Wave 1은 worktree에서 병렬로 진행한다. 에이전트는 `apply/destroy/push`를 할 수 없고(`.claude/settings.json` deny), apply는 사용자가 직접 실행한다. 규칙은 [05-agent-workflow](05-agent-workflow.md).
+- 대안: 한 세션에서 순서대로 진행(단순하지만 느림), 문서 전담 에이전트(기록이 실제 작업과 멀어짐 → 기록은 작업한 에이전트가 쓰고 coach가 다듬는 방식으로 대체).
+- 결과: 병렬로 진행할 수 있고, 실수로 리소스를 만들어 비용이 나갈 위험이 없다. 대신 계약을 바꿀 때는 메인이 조율해야 하고, 트러블슈팅 번호는 병합할 때 붙인다.
+
+## ADR-011
+**Terraform → gitops 값 전달은 ArgoCD cluster secret annotation (GitOps Bridge)**
+- 배경: Amazon MQ 엔드포인트(`b-<uuid>`)와 VPC ID는 재구축할 때마다 바뀐다. 이 값을 `gitops/apps/values/*.yaml`에 직접 적으면 `make down && make up`을 할 때마다 Git을 고쳐야 하고, Phase 1의 "30분 안에 재구축" 기준을 지킬 수 없다.
+- 결정: 40-platform이 30-data/20-eks/10-network의 outputs를 읽어 ArgoCD cluster secret의 annotation에 넣는다. ApplicationSet이 cluster generator로 annotation 값을 Helm values에 주입한다. 키 목록은 [04-interface-contract](04-interface-contract.md) §4.
+- 대안: Route53 private hosted zone에 고정 CNAME(MQ의 amqps는 TLS 인증서 호스트 이름이 맞지 않아 연결이 실패할 수 있음), 재구축 후 values를 고치는 스크립트(Git 이력이 지저분해지고 수동 단계가 생김).
+- 결과: 40-platform이 30-data에도 의존한다(apply 순서는 그대로). AWS EKS Blueprints의 GitOps Bridge와 같은 방식이라 실무 패턴을 익힐 수 있다.

@@ -1,0 +1,25 @@
+{
+  "permissions": {
+    "deny": [
+      "Bash(terraform apply:*)",
+      "Bash(terraform destroy:*)",
+      "Bash(terraform import:*)",
+      "Bash(terraform state rm:*)",
+      "Bash(terraform state mv:*)",
+      "Bash(terraform force-unlock:*)",
+      "Bash(make up:*)",
+      "Bash(make down:*)",
+      "Bash(make bootstrap:*)",
+      "Bash(make 10-network:*)",
+      "Bash(make 20-eks:*)",
+      "Bash(make 30-data:*)",
+      "Bash(make 40-platform:*)",
+      "Bash(git push:*)",
+      "Bash(kubectl delete:*)",
+      "Bash(kubectl apply:*)",
+      "Bash(helm install:*)",
+      "Bash(helm upgrade:*)",
+      "Bash(helm uninstall:*)"
+    ]
+  }
+}

@@ -1,0 +1,81 @@
+---
+title: "02-decision-log"
+type: project
+status: active
+tags:
+  - personal-project
+  - eks
+  - adr
+updated: 2026-12-18
+---
+
+# Decision Log (ADR)
+
+중요한 기술 결정과 그 이유를 기록한다. 결정이 바뀌면 지우지 말고 상태를 `대체됨`으로 바꾸고 새 ADR을 추가한다.
+
+| # | 제목 | 상태 | 날짜 |
+|---|---|---|---|
+| ADR-001 | IaC는 Terraform, 레이어 분리 | 채택 | 2026-12-18 |
+| ADR-002 | 백엔드는 AWS 관리형, Single-AZ 최소 사양 | 채택 | 2026-12-18 |
+| ADR-003 | NAT Gateway 1개, Gateway 엔드포인트만 사용 | 채택 | 2026-12-18 |
+| ADR-004 | Terraform과 ArgoCD의 경계 | 채택 | 2026-12-18 |
+| ADR-005 | 노드는 Graviton Spot Managed Node Group | 채택 | 2026-12-18 |
+| ADR-006 | 파드 IAM은 Pod Identity, 네트워크 격리는 노드 SG 단위 | 채택 | 2026-12-18 |
+| ADR-007 | 시크릿은 Secrets Manager + External Secrets Operator | 채택 | 2026-12-18 |
+| ADR-008 | 인입은 ALB Ingress 1개 공유 | 채택 | 2026-12-18 |
+| ADR-009 | CD는 GitHub Actions + ArgoCD + Argo Rollouts | 채택 | 2026-12-18 |
+
+---
+
+## ADR-001
+**IaC는 Terraform, 레이어 분리**
+- 배경: 인프라를 자주 만들고 지워야 비용을 아낄 수 있다. 하나의 state에 모두 넣으면 일부만 내리기 어렵고, apply할 때 영향 범위도 커진다.
+- 결정: `bootstrap / 10-network / 20-eks / 30-data / 40-platform` 으로 state를 나누고, 값은 `terraform_remote_state`로 전달한다.
+- 대안: eksctl(VPC 등 주변 리소스 관리가 약함), CDK(설치되어 있지 않고 학습 비용이 큼), 단일 state(단순하지만 부분 destroy가 어려움).
+- 결과: 레이어별로 apply·destroy가 가능하다. 대신 레이어 간 의존 순서를 Makefile로 강제해야 한다.
+
+## ADR-002
+**백엔드는 AWS 관리형, Single-AZ 최소 사양**
+- 배경: 실무에 가까운 구성을 원한다. 다만 검증 대상은 클러스터와 배포의 무중단이지 DB 장애 조치가 아니다.
+- 결정: RDS(`db.t4g.micro`), ElastiCache Valkey(`cache.t4g.micro`), Amazon MQ(`mq.t3.micro`)를 Single-AZ로 둔다. DynamoDB는 On-Demand. upstream의 Aurora와 OpenSearch는 쓰지 않는다.
+- 결과: 데이터 계층 비용이 월 약 $80 수준(상시 운영 기준). Multi-AZ는 `var.multi_az`로 켤 수 있다.
+
+## ADR-003
+**NAT Gateway 1개, Gateway 엔드포인트만 사용**
+- 배경: NAT Gateway는 개당 월 약 $45, Interface 엔드포인트는 엔드포인트마다 AZ별로 시간 요금이 붙는다.
+- 결정: NAT 1개(AZ a)와 S3·DynamoDB Gateway 엔드포인트(무료)만 사용한다.
+- 결과: AZ a에 장애가 나면 이미지 pull 같은 외부 통신이 불가능하다. 실습 환경이므로 감수한다. 더 줄이려면 fck-nat 인스턴스로 바꿀 수 있다.
+
+## ADR-004
+**Terraform과 ArgoCD의 경계**
+- 배경: Helm 릴리스를 Terraform으로 관리하면 GitOps와 이중 관리가 되고, 클러스터를 destroy할 때 provider 의존성 문제가 생긴다.
+- 결정: Terraform은 AWS 리소스, IAM, Pod Identity 연결, ArgoCD 설치와 루트 Application까지만 맡는다. 클러스터 안의 나머지(LBC, ESO, Rollouts, 모니터링, 앱)는 ArgoCD가 `gitops/`에서 관리한다.
+- 결과: 클러스터 안의 상태는 모두 Git에 남는다. ALB처럼 컨트롤러가 만드는 AWS 리소스는 destroy 전에 정리 절차가 필요하다.
+
+## ADR-005
+**노드는 Graviton Spot Managed Node Group**
+- 배경: 노드는 가장 큰 가변 비용이다. 샘플 앱 이미지는 arm64를 지원한다.
+- 결정: AL2023 arm64 AMI, Spot, `t4g.medium / m6g.medium / m7g.medium` 혼합, 3대. Blue/Green 노드 그룹 교체가 가능한 구조로 만든다. Karpenter는 Phase 2 이후에 검토한다.
+- 대안: EKS Auto Mode(노드 요금에 관리 수수료가 추가됨), On-Demand(약 3배 비쌈).
+- 결과: Spot 회수가 무중단 측정 결과에 섞일 수 있으므로 측정할 때 이벤트를 기록한다.
+
+## ADR-006
+**파드 IAM은 Pod Identity, 네트워크 격리는 노드 SG 단위**
+- 결정: IRSA 대신 EKS Pod Identity를 쓴다 (OIDC 공급자나 신뢰 정책을 클러스터마다 다시 만들 필요가 없어 재구축이 쉽다). 데이터 SG는 노드 SG에서 오는 트래픽만 허용한다.
+- 대안: Security Groups for Pods(t4g 계열은 trunk ENI 지원이 제한되고 구성이 복잡함).
+- 결과: 같은 노드의 다른 파드도 DB 포트에 접근할 수 있다. 인증은 DB 계정으로 분리한다. 나중에 NetworkPolicy(VPC CNI)로 보완할 수 있다.
+
+## ADR-007
+**시크릿은 Secrets Manager + External Secrets Operator**
+- 결정: Terraform이 비밀번호를 만들어 Secrets Manager(`retail/*`)에 저장하고, ESO가 K8s Secret으로 동기화한다. 차트는 `secret.create=false`로 둔다.
+- 결과: Git에 비밀번호가 들어가지 않는다. 비용은 시크릿 3개 × $0.40/월. `recovery_window_in_days = 0`으로 바로 다시 만들 수 있게 한다.
+
+## ADR-008
+**인입은 ALB Ingress 1개 공유**
+- 결정: AWS LBC + IngressGroup으로 ALB 하나를 공유한다. ui만 외부에 노출하고 `target-type: ip`를 쓴다. upstream의 NLB Service 방식은 쓰지 않는다.
+- 이유: Argo Rollouts의 ALB 트래픽 라우팅(가중치 카나리)을 쓰기 위해서다. ALB 개수를 늘리지 않아 비용도 늘지 않는다.
+
+## ADR-009
+**CD는 GitHub Actions + ArgoCD + Argo Rollouts**
+- 결정: fork한 앱 레포의 GHA가 OIDC로 인증해 ECR에 푸시하고 → 이 레포 `gitops/`의 이미지 태그를 갱신하고 → ArgoCD가 동기화하고 → Rollouts가 카나리 분석 후 승격하거나 롤백한다.
+- 결과: 상세 설계는 Phase 3 문서에서 작성한다.

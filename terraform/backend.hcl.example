@@ -1,0 +1,5 @@
+# cp backend.hcl.example backend.hcl 후 account id 채우기 (또는 make backend)
+bucket       = "awsproject-tfstate-<ACCOUNT_ID>"
+region       = "ap-northeast-2"
+use_lockfile = true
+encrypt      = true

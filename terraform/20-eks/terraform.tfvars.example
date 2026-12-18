@@ -1,0 +1,2 @@
+cluster_version = "1.xx" # aws eks describe-cluster-versions --region ap-northeast-2 로 표준 지원 N-1 확인
+admin_cidrs     = ["x.x.x.x/32"]

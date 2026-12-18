@@ -24,7 +24,7 @@ terraform/
   10-network/   VPC, 서브넷, NAT, Gateway 엔드포인트
   20-eks/       EKS, 노드 그룹(blue/green), 애드온, Pod Identity
   30-data/      RDS x2, DynamoDB, ElastiCache Valkey, Amazon MQ, Secrets Manager
-  40-platform/  ArgoCD + 루트 Application
+  40-platform/  ArgoCD + 루트 Application + cluster secret (GitOps Bridge)
 gitops/         ArgoCD가 관리하는 플랫폼 컴포넌트와 앱
 loadtest/       k6 (Phase 2~3 무중단 검증)
 ```

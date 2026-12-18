@@ -22,6 +22,7 @@ model: inherit
 - gitops/apps: ApplicationSet(cluster generator로 annotation 값 주입), 서비스 5개 values, ExternalSecret 3개
 - 공통 values: replicas 2, PDB maxUnavailable 1, zone topologySpread, requests, `secret.create: false`. ui는 ALB Ingress(IngressGroup `retail`, target-type ip)
 - upstream 차트의 실제 values 키를 확인하고 쓴다 (추측 금지). 차트 OCI 경로와 버전도 확인한다
+- `make down` 정리 순서 설계: 루트 앱이나 ApplicationSet이 지운 Application을 다시 만들지 않고, Ingress가 먼저 지워져 ALB가 정리되도록 finalizer와 삭제 순서를 정한다. Makefile은 메인 담당이므로 바꿀 명령을 보고에 적는다
 
 ## 검증
 - `terraform fmt`, `terraform init -backend=false && terraform validate`

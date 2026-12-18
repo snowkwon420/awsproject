@@ -91,7 +91,7 @@ flowchart LR
 | ElastiCache | `retail-checkout` | 30 |
 | Amazon MQ | `retail-orders-mq` | 30 |
 | Secrets Manager | `retail/catalog-db`, `retail/orders-db`, `retail/orders-mq` | 30 |
-| ECR | `retail-store-sample-{ui,catalog,cart,orders,checkout}` | bootstrap |
+| ECR | `retail-store-sample-{ui,catalog,cart,orders,checkout}` (upstream 이미지 이름을 따라 `cart` 단수. 서비스·네임스페이스는 `carts`) | bootstrap |
 
 Secrets Manager 값은 JSON `{"username": "...", "password": "..."}` 형식으로 저장한다.
 
@@ -107,7 +107,7 @@ Secrets Manager 값은 JSON `{"username": "...", "password": "..."}` 형식으�
 
 ## 4. ArgoCD cluster secret (GitOps Bridge)
 
-40-platform이 `argocd` 네임스페이스에 in-cluster용 cluster secret을 만들고, 아래 annotation에 값을 담는다. gitops의 ApplicationSet은 **cluster generator**로 이 값을 읽어 Helm values에 넣는다 (`{{metadata.annotations.<key>}}`).
+40-platform이 `argocd` 네임스페이스에 in-cluster용 cluster secret을 만들고, 아래 annotation에 값을 담는다. gitops의 ApplicationSet은 **cluster generator**로 이 값을 읽어 Helm values에 넣는다. ApplicationSet은 `goTemplate: true`와 `goTemplateOptions: ["missingkey=error"]`로 통일하고, 값은 `{{ .metadata.annotations.<key> }}`로 참조한다 (키가 빠졌을 때 빈 값으로 배포되지 않고 에러가 나게 하려는 것).
 
 | annotation | 값 출처 |
 |---|---|

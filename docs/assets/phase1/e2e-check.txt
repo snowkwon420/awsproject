@@ -1,0 +1,19 @@
+# 2026-12-24 Phase 1 E2E 검증 (브라우저로 상품 조회 → 장바구니 → 결제 → 주문 완료 후)
+ALB: http://k8s-retail-<hash>.ap-northeast-2.elb.amazonaws.com (inbound-cidrs = <MY_IP>/32)
+GET /          200
+GET /catalog   200
+GET /cart      200
+
+$ curl orders/orders (port-forward)
+orders: 1
+  6ff12671-4059-454d-8d96-828712836cfe 2026-12-23T18:16:48 items=1
+
+$ rabbitmqctl list_queues name messages consumers
+orders-orders-queue  1  0      # consumer 서비스(recommendations)는 upstream에 구현되지 않음
+
+$ carts API로 테스트 상품 추가/삭제 → aws dynamodb scan --select COUNT
+POST 201 → Count 1 → DELETE 202 → Count 0   # 주문 완료 시 장바구니가 비워져 원래 0건
+
+서비스 파드: 5 × 2 replicas + orders-rabbitmq-0, 재시작 0, 서비스마다 2개 AZ에 분산
+ArgoCD: Application 11개 Synced/Healthy
+앱 로그 exception/error: 0

@@ -41,6 +41,10 @@ down-k8s:
 	$(ARGO) delete applicationset retail --ignore-not-found --cascade=foreground --wait=true --timeout=15m
 	@if kubectl get ingress -A -o name | grep -q .; then echo "Ingress가 남아 있음: ALB 정리를 확인하세요"; exit 1; fi
 	$(ARGO) delete applicationset external-secrets-store --ignore-not-found --cascade=foreground --wait=true --timeout=5m
+	@# Prometheus CR의 finalizer는 오퍼레이터가 떼야 한다. 오퍼레이터가 살아 있을 때 CR부터 지운다 (TS-006)
+	@# 자동 동기화를 먼저 끄지 않으면 ArgoCD selfHeal이 지운 CR을 다시 만든다
+	-@$(ARGO) patch application kube-prometheus-stack --type=merge -p '{"spec":{"syncPolicy":null}}' 2>/dev/null
+	-kubectl -n monitoring delete prometheus,alertmanager --all --ignore-not-found --wait=true --timeout=5m 2>/dev/null
 	$(ARGO) delete application external-secrets argo-rollouts kube-prometheus-stack --ignore-not-found --wait=true --timeout=10m
 	@if kubectl get pv -o name | grep -q .; then kubectl wait --for=delete pv --all --timeout=5m; fi
 	$(ARGO) delete applicationset aws-load-balancer-controller --ignore-not-found --cascade=foreground --wait=true --timeout=5m

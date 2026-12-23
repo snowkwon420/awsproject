@@ -26,6 +26,9 @@ date: 2026-12-23
 | 그룹, 사용자, 권한 세트, 계정 할당 | ✅ `awsproject-admins` → `AdministratorAccess`(8시간) → `awsproject-dev` |
 | 포털 로그인 + MFA | ✅ 나 / ⬜ 팀원 |
 | CLI 연결 | ✅ `aws configure sso` → 프로필 `awsproject` |
+| 도구 설치 | ✅ kubectl 1.38 (brew), tflint 0.66 (Homebrew에 없어서 GitHub 릴리스 + 체크섬 확인) / ⬜ Docker (sudo 필요 → 직접 설치) |
+| GitHub | ✅ public 레포 생성 + push, `main` 보호(PR·리뷰 1명·force push 금지), 샘플 앱 fork |
+| provider lock | ✅ darwin_arm64, linux_amd64/arm64, windows_amd64 해시 추가 (팀원 WSL 환경 대비) |
 | 문서 반영 | ✅ ADR-012, Makefile에 `AWS_PROFILE ?= awsproject`, bootstrap에서 Budgets 제거 |
 
 확인 결과 (계정 ID 가림):
@@ -35,6 +38,8 @@ arn:aws:sts::<ACCOUNT_ID>:assumed-role/AWSReservedSSO_AdministratorAccess_xxxx/s
 ```
 
 ## 📚 배운 것
+- **brew 명령 한 줄에 없는 패키지가 섞이면** 나머지 패키지도 설치되지 않는다 (tflint 때문에 kubectl도 실패). 설치 후 `--version`으로 꼭 확인한다.
+- **`.terraform.lock.hcl`은 플랫폼별 해시**를 담는다. 팀원이 다른 OS면 `terraform providers lock -platform=...`으로 해시를 미리 넣어 둔다.
 - **AWS에서 "계정"의 세 가지 뜻**: AWS 계정(리소스와 요금을 담는 건물), IAM 사용자(그 건물 하나의 열쇠), Identity Center 사용자(여러 건물에 들어가는 사원증).
 - **팀원 초대 ≠ 계정 초대**: 팀원의 AWS 계정을 조직에 초대하면 그 계정의 요금만 내가 내게 된다. 우리 환경에 들어오게 하려면 Identity Center 사용자를 만들어야 한다.
 - **Organizations의 "Root"는 root 사용자가 아니다**: 조직 트리의 최상위 폴더 이름이다.
@@ -54,6 +59,7 @@ arn:aws:sts::<ACCOUNT_ID>:assumed-role/AWSReservedSSO_AdministratorAccess_xxxx/s
 
 ## ⏭ 다음 할 일
 - [ ] 팀원: 초대 수락, MFA, `aws configure sso` (프로필 `awsproject`)
-- [ ] 0-2 도구 설치: kubectl, docker, tflint
-- [ ] 0-3 GitHub 레포 생성, 팀원 초대, `main` 보호, 팀원 온보딩 문서와 `CLAUDE.md`
+- [ ] Docker Desktop 설치 (별도 터미널, sudo)
+- [ ] 팀원 GitHub 초대, 팀원 온보딩 문서와 `CLAUDE.md`
+- [ ] 0-4 bootstrap 구현과 apply
 - [ ] `EKS project` 독립 계정 정리 여부 결정

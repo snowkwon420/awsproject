@@ -27,9 +27,10 @@ updated: 2026-12-23
 ## Phase 0. 준비
 - [x] AWS 계정 구조: Organizations(관리 계정 snowkwon + 멤버 계정 `awsproject-dev`), IAM Identity Center, 2인 사용자 → ADR-012, [TS-001](troubleshooting/TS-001-free-plan-blocks-identity-center.md)
 - [x] AWS 자격 증명 설정 (`aws configure sso`, 프로필 `awsproject`) — 나 ✅ / 팀원 ⬜
-- [ ] `kubectl`, `docker` 설치
+- [x] `kubectl` 1.38, `tflint` 0.66 설치 / [ ] `docker` (Phase 3 전까지)
 - [x] AWS Budgets 알림 (관리 계정 콘솔: zero-spend, 월 $50) → ADR-012
-- [ ] GitHub 레포 생성, retail-store-sample-app fork
+- [x] GitHub 레포 생성 (public [snowkwon420/awsproject](https://github.com/snowkwon420/awsproject), `main` 보호: PR + 리뷰 1명), retail-store-sample-app fork
+- [ ] 팀원: GitHub collaborator 초대, Identity Center 로그인, 도구 설치 (Windows는 WSL2)
 - [ ] `terraform/bootstrap` apply (S3 state, ECR, GitHub OIDC)
 
 ## Phase 1. 구축해서 띄우기 → [01-phase1-architecture](01-phase1-architecture.md)

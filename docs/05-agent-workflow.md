@@ -45,6 +45,7 @@ updated: 2026-12-19
 3. **Wave 1 에이전트는 각자 git worktree에서 작업한다.** 자기 브랜치에 커밋까지만 하고, 병합은 메인이 한다.
 4. 계약([04-interface-contract](04-interface-contract.md))과 다르게 만들어야 하면 멈추고 메인에 보고한다. 임의로 바꾸지 않는다.
 5. 비밀값(비밀번호, 키, 실제 계정 ID, 내 IP)은 Git에 넣지 않는다. `*.tfvars`는 gitignore 대상이다.
+6. **레포는 public**이다 ([snowkwon420/awsproject](https://github.com/snowkwon420/awsproject)). 문서와 스크린샷의 계정 ID, 이메일, 포털 URL은 가린다. `main`은 보호되어 있어서 PR과 리뷰 1명을 거쳐 병합한다 (2인 협업).
 
 ## 4. 기록 규칙 (포트폴리오)
 

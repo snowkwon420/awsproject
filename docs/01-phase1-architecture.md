@@ -61,7 +61,9 @@ retail-store-sample-app의 서비스별 Helm 차트(`src/<svc>/chart`)를 그대
 | 서비스 | 언어 | `app.persistence.provider` | 백엔드 | 연결 값 |
 |---|---|---|---|---|
 | ui | Java | — | 다른 서비스 호출 | `app.endpoints.*` = `http://<svc>.<svc>.svc:80` |
-| catalog | Go | `mysql` | RDS MySQL | `endpoint: host:3306`, `secret.username/password` |
+
+> checkout도 orders를 호출한다 (`app.endpoints.orders`).
+| catalog | Go | `mysql` | RDS MySQL (8.4) | `endpoint: host:3306`, `secret.username/password` |
 | carts | Java | `dynamodb` | DynamoDB | `dynamodb.tableName` (+ IAM 권한) |
 | orders | Java | `postgres` / messaging `rabbitmq` | RDS PostgreSQL, RabbitMQ(클러스터 안) | `endpoint`, `database`, `rabbitmq.addresses: ["amqps://...:5671"]` |
 | checkout | Node | `redis` | ElastiCache | `redis.endpoint: host:6379` (TLS 사용 안 함) |
@@ -225,7 +227,7 @@ gitops/
 | 1 | bootstrap apply | S3 state 버킷과 ECR 생성 |
 | 2 | 10-network | 서브넷 9개, NAT 1개 |
 | 3 | 20-eks | `kubectl get nodes`에서 arm64 노드 3대 Ready |
-| 4 | 30-data | 모든 엔드포인트 output 확인, Secrets Manager에 3개 등록 |
+| 4 | 30-data | 모든 엔드포인트 output 확인, Secrets Manager에 2개 등록 (ADR-014) |
 | 5 | 40-platform | ArgoCD UI 접속, platform 앱 모두 Healthy |
 | 6 | 앱 배포 | 5개 서비스 Healthy, 모든 파드 replicas 2 |
 | 7 | **E2E** | ALB 주소로 접속 → 상품 조회 → 장바구니 → 주문 완료. orders DB에 주문 데이터 확인 |
@@ -241,4 +243,6 @@ gitops/
 | carts의 Pod Identity 지원 여부 | 지원하지 않으면 IRSA로 대체 (OIDC 공급자 추가) |
 | bootstrap local state 분실 | state 버킷이 생긴 뒤 bootstrap state도 같은 버킷(`bootstrap/terraform.tfstate`)으로 옮기는 방안을 Wave 1에서 검토. 분실 시 `terraform import`로 복구하는 절차를 런북에 남긴다 |
 | `make down` 시 ArgoCD가 앱을 다시 만듦 | 루트 앱이나 ApplicationSet이 남아 있으면 지운 Application이 다시 생겨 ALB가 정리되지 않을 수 있다. platform-gitops가 finalizer와 삭제 순서를 정하고 Makefile에 반영한다 |
+| 20-eks를 교체(replace)하면 carts 역할의 인라인 DynamoDB 정책(30-data 소유)이 사라짐 | 20-eks를 다시 만든 뒤에는 30-data도 다시 apply한다 |
+| carts는 리전을 IMDS에서 찾지 못함 (Pod Identity는 AWS_REGION을 주입하지 않고, 노드 IMDS hop limit 1) | hop limit은 그대로 두고 carts ConfigMap으로 `AWS_REGION` 주입 (Wave 1 리뷰 B1) |
 | 클러스터 안 RabbitMQ가 노드 교체·Spot 회수 때 재시작됨 (ADR-014) | Phase 2에서 RabbitMQ 재시작 시점을 따로 기록해 k6 결과와 구분한다. 필요하면 PDB, 전용 노드 배치, 영속 볼륨을 검토한다 |

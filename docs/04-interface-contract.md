@@ -119,6 +119,7 @@ Secrets Manager 값은 JSON `{"username": "...", "password": "..."}` 형식으�
 | `orders_db_endpoint` | 30-data |
 | `carts_table_name` | 30-data |
 | `checkout_redis_endpoint` | 30-data |
+| `ui_inbound_cidrs` | 40-platform `var.ui_inbound_cidrs` (쉼표로 이은 CIDR). **비어 있으면 annotation을 만들지 않는다** → ui ALB는 출발지 제한 없음. 실제 IP는 Git에 넣지 않는다 |
 
 | label | 값 | 용도 |
 |---|---|---|

@@ -41,7 +41,7 @@ updated: 2026-12-18
 | EKS 컨트롤 플레인 | $0.10 | ~$73 |
 | NAT Gateway | ~$0.06 + 데이터 | ~$45 |
 | Spot 노드 3대 | ~$0.05 | ~$35 |
-| ALB | ~$0.03 | ~$20 |
+| ALB (+ 3개 AZ public IPv4 약 $0.015/h 포함) | ~$0.045 | ~$32 |
 | RDS ×2 | ~$0.05 | ~$40 |
 | ElastiCache | ~$0.02 | ~$15 |
 | RabbitMQ (클러스터 안) | $0 | $0 |
@@ -52,7 +52,7 @@ updated: 2026-12-18
 - 모두 내린 상태: **$1 미만** (S3 state, ECR 저장 용량)
 
 ## 4. 내릴 때 체크리스트 (고아 리소스 방지)
-- [ ] ArgoCD 앱을 먼저 삭제 → ALB와 TargetGroup이 사라졌는지 확인
+- [ ] `make down`(= `down-k8s` → `down-infra`)을 쓴다. `down-k8s`가 ArgoCD 앱을 순서대로 지우고 ALB·LBC 보안 그룹·PV가 남았는지 검사한 뒤 실패하면 멈춘다
 - [ ] 40 → 30 → 20 → 10 순서로 destroy
 - [ ] EC2 콘솔에서 남은 ENI, EBS 볼륨, 로드밸런서가 없는지 확인
 - [ ] CloudWatch 로그 그룹 `/aws/eks/*` 정리

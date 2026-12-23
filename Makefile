@@ -11,8 +11,9 @@ ACCOUNT_ID  = $(shell aws sts get-caller-identity --query Account --output text)
 backend:
 	sed 's/<ACCOUNT_ID>/$(ACCOUNT_ID)/' $(TF_DIR)/backend.hcl.example > $(TF_DIR)/backend.hcl
 
-bootstrap:
-	cd $(TF_DIR)/bootstrap && terraform init && terraform apply
+# bootstrap state도 같은 버킷의 bootstrap/terraform.tfstate에 있다 (최초 생성 절차는 bootstrap/versions.tf 주석)
+bootstrap: init-bootstrap
+	cd $(TF_DIR)/bootstrap && terraform apply
 
 init-%:
 	cd $(TF_DIR)/$* && terraform init -reconfigure \

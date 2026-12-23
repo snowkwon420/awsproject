@@ -27,6 +27,7 @@ updated: 2026-12-23
 | ADR-010 | 작업을 역할별 서브에이전트로 나누고, apply는 사용자가 직접 | 채택 | 2026-12-19 |
 | ADR-011 | Terraform → gitops 값 전달은 ArgoCD cluster secret annotation (GitOps Bridge) | 채택 | 2026-12-19 |
 | ADR-012 | 2인 협업 계정 구조: Organizations 멤버 계정 + IAM Identity Center | 채택 | 2026-12-23 |
+| ADR-013 | bootstrap state도 S3 state 버킷에 둔다 | 채택 | 2026-12-23 |
 
 ---
 
@@ -107,3 +108,10 @@ updated: 2026-12-23
   - 예산 알림은 관리 계정 콘솔에서 만든다(zero-spend, 월 $50, 수신자 2명). 관리 계정 예산은 조직 전체 비용을 합산해서 보므로, bootstrap Terraform에서 Budgets를 만들던 계획은 뺀다.
 - 대안: IAM 사용자 + 액세스 키(설정은 빠르지만 영구 키 관리가 필요하고 유출 위험이 큼), 단일 계정에 리소스 직접 생성(관리 계정이 사고 범위에 들어감), 사람마다 계정 분리(비용 2배), Identity Center 다중 리전(2인 실습에 과한 가용성, 추가 설정 필요).
 - 결과: CloudTrail에 사람별 이름이 남고 임시 자격 증명만 쓴다. AdministratorAccess는 넓은 권한이라 실무라면 작업별 최소 권한 세트와 Terraform 전용 역할로 나눈다(면접 포인트). 설정 과정의 문제는 [TS-001](troubleshooting/TS-001-free-plan-blocks-identity-center.md).
+
+## ADR-013
+**bootstrap state도 S3 state 버킷에 둔다**
+- 배경: bootstrap은 state 버킷을 만드는 레이어라 처음에는 local state로 만들 수밖에 없다(닭과 달걀). 그런데 local state는 apply한 사람의 노트북에만 있어서, 분실하면 bootstrap 리소스를 Terraform으로 관리할 수 없고 팀원이 OIDC 권한 같은 것을 고칠 수도 없다.
+- 결정: 첫 apply 뒤 `terraform init -migrate-state`로 같은 버킷의 `bootstrap/terraform.tfstate`로 옮긴다. 이후 `make bootstrap`은 다른 레이어와 같은 backend 설정을 쓴다. 새 계정에서 처음 만드는 절차는 `terraform/bootstrap/versions.tf` 주석에 남긴다.
+- 대안: local 유지 + 수동 백업(사람에 의존), 분실 시 `terraform import`로 복구(리소스 20개를 하나씩 import해야 함).
+- 결과: versioning, 암호화, `use_lockfile`을 다른 레이어와 똑같이 받는다. 버킷이 자기 state를 담는 구조라 버킷을 지우면 안 되며, `prevent_destroy`로 막는다.

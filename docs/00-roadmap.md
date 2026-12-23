@@ -31,7 +31,7 @@ updated: 2026-12-23
 - [x] AWS Budgets 알림 (관리 계정 콘솔: zero-spend, 월 $50) → ADR-012
 - [x] GitHub 레포 생성 (public [snowkwon420/awsproject](https://github.com/snowkwon420/awsproject), `main` 보호: PR + 리뷰 1명), retail-store-sample-app fork
 - [ ] 팀원: GitHub collaborator 초대, Identity Center 로그인, 도구 설치 (Windows는 WSL2)
-- [ ] `terraform/bootstrap` apply (S3 state, ECR, GitHub OIDC)
+- [x] `terraform/bootstrap` apply (S3 state, ECR 5개, GitHub OIDC 역할) → bootstrap state도 S3로 이전 (ADR-013)
 
 ## Phase 1. 구축해서 띄우기 → [01-phase1-architecture](01-phase1-architecture.md)
 - [ ] 10-network / 20-eks / 30-data / 40-platform

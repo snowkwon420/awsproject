@@ -1,5 +1,5 @@
 ---
-title: "TS-draft-platform-gitops-pdb-min-max-both"
+title: "TS-004-pdb-min-max-both"
 type: troubleshooting
 status: resolved
 phase: 1
@@ -10,7 +10,7 @@ tags:
 date: 2026-12-23
 ---
 
-# TS-draft · upstream 차트에 maxUnavailable만 넣었더니 PDB에 minAvailable까지 같이 렌더링됨
+# TS-004 · upstream 차트에 maxUnavailable만 넣었더니 PDB에 minAvailable까지 같이 렌더링됨
 
 | 항목 | 내용 |
 |---|---|

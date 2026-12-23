@@ -81,7 +81,7 @@ rendered checkout: 6 objects
 - **multi-source + `$values`**: 차트는 OCI(upstream), values 파일은 이 레포. `ref: values` source를 두고 `$values/gitops/apps/values/...`로 참조
 - **ArgoCD Helm OCI**: `repoURL`에 `oci://`를 붙이지 않는다 (`public.ecr.aws/aws-containers` + `chart:`). public이라 repo secret도 필요 없다
 - **directory include glob**: ArgoCD는 구분자 없이 gobwas/glob을 써서 `*`가 `/`까지 매칭한다 (`apps/*.yaml`이 `apps/values/x.yaml`도 잡음). 그래서 루트 앱은 include 대신 **source 2개 + recurse 끔**으로 최상위 파일만 읽게 했다
-- **Helm values에서 삭제는 `null`**: 쓰지 않은 키는 차트 기본값이 남는다 → [TS-draft PDB](../troubleshooting/TS-draft-platform-gitops-pdb-min-max-both.md)
+- **Helm values에서 삭제는 `null`**: 쓰지 않은 키는 차트 기본값이 남는다 → [TS-draft PDB](../troubleshooting/TS-004-pdb-min-max-both.md)
 - **finalizer와 cascade 삭제**: `resources-finalizer.argocd.argoproj.io`가 있으면 Application을 지울 때 만든 리소스도 지운다. ApplicationSet이 만든 Application에는 ownerReference(blockOwnerDeletion)가 있어서 `kubectl delete --cascade=foreground`가 하위 Application이 다 지워질 때까지 기다린다
 
 ## 🧭 설계 결정 (ADR 후보)
@@ -118,7 +118,7 @@ down:
 - 이 순서를 건너뛰고 40-platform을 바로 destroy하면: Application finalizer를 풀어 줄 ArgoCD가 먼저 사라져 `argocd` 네임스페이스가 Terminating에 걸린다 (namespace delete timeout 10m 후 실패)
 
 ## 🚨 문제와 해결
-- [TS-draft PDB에 minAvailable/maxUnavailable이 함께 렌더링됨](../troubleshooting/TS-draft-platform-gitops-pdb-min-max-both.md)
+- [TS-draft PDB에 minAvailable/maxUnavailable이 함께 렌더링됨](../troubleshooting/TS-004-pdb-min-max-both.md)
 
 ## ⚠️ 남은 문제
 1. ~~**carts의 region**~~ → 리뷰 B1로 해결 (아래 "리뷰 반영"). 원래 메모: 차트에 env 추가 키가 없고, 코드(`DynamoDBConfiguration`)는 endpoint가 없으면 SDK 기본 region 체인을 쓴다. Pod Identity는 자격 증명(`AWS_CONTAINER_CREDENTIALS_FULL_URI`)만 넣는다(region은 확인 필요). 남은 경로는 IMDS → **노드의 IMDS hop limit이 2 이상이어야 한다** (infra-core 확인). 안 되면 `configMap.create: false`로 직접 ConfigMap을 만들어 `AWS_REGION`을 넣는 우회가 있다

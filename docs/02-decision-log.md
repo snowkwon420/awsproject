@@ -120,7 +120,7 @@ updated: 2026-12-23
 
 ## ADR-014
 **RabbitMQ는 Amazon MQ 대신 클러스터 안에서 운영**
-- 배경: Wave 1에서 서울 리전 주문 가능 옵션을 조회해 보니(`aws mq describe-broker-instance-options`), RabbitMQ 엔진은 더 이상 `mq.t3.micro`를 지원하지 않고 가장 작은 타입이 `mq.m7g.medium`이었다. 상시 기준 월 ~$25 → ~$123, 작업 시간(월 80h) 기준 +$11로 늘어난다. (원문: worklog `2026-12-23-infra-data-data-layer`, TS-draft `mq-t3-micro-rabbitmq-unavailable`)
+- 배경: Wave 1에서 서울 리전 주문 가능 옵션을 조회해 보니(`aws mq describe-broker-instance-options`), RabbitMQ 엔진은 더 이상 `mq.t3.micro`를 지원하지 않고 가장 작은 타입이 `mq.m7g.medium`이었다. 상시 기준 월 ~$25 → ~$123, 작업 시간(월 80h) 기준 +$11로 늘어난다. (원문: worklog `2026-12-23-infra-data-data-layer`, [TS-003](troubleshooting/TS-003-mq-t3-micro-rabbitmq-unavailable.md))
 - 결정: orders 차트의 내장 RabbitMQ(`rabbitmq.create: true`)를 클러스터 안 파드로 띄운다. 30-data에서 Amazon MQ, MQ 보안 그룹, `retail/orders-mq` 시크릿, `orders_mq_endpoint` output을 뺀다.
 - 대안: A) `mq.m7g.medium`(관리형 유지, 비용 증가), C) in-memory 메시징(비용 0이지만 주문 이벤트 흐름이 빠짐), D) ActiveMQ `mq.t3.micro`(orders 앱이 지원하지 않음).
 - 결과: 추가 비용 $0. 대신 RabbitMQ 운영(재시작, 데이터 유실 가능성)을 우리가 책임진다. **Phase 2에서 노드 교체나 Spot 회수로 RabbitMQ 파드가 재시작되면 k6 결과에 섞일 수 있으므로**, 재시작 시점을 기록해 업그레이드 영향과 구분한다. 관리형 vs 자체 운영의 트레이드오프는 면접 포인트로 정리한다.

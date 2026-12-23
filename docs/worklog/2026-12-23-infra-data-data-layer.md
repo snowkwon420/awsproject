@@ -9,14 +9,14 @@ tags:
   - terraform
   - rds
   - elasticache
-  - amazon-mq
+  - amazon-mq   # B안 이전, ADR-014로 제거 (MQ 검토 기록이 남아 있어 태그는 유지)
 date: 2026-12-23
 ---
 
 # 2026-12-23 · Wave 1: 30-data 레이어 코드 작성 (infra-data)
 
 ## 🎯 목표
-- `terraform/30-data`의 TODO 구현: 데이터 SG 4개, RDS 2개, DynamoDB, ElastiCache Valkey, Amazon MQ, Secrets Manager 3개, carts DynamoDB 정책
+- `terraform/30-data`의 TODO 구현: 데이터 SG ~~4개~~ 3개, RDS 2개, DynamoDB, ElastiCache Valkey, ~~Amazon MQ~~, Secrets Manager ~~3개~~ 2개, carts DynamoDB 정책 (취소선: B안 이전, ADR-014로 제거)
 - outputs를 계약(`docs/04-interface-contract.md` §2) 이름과 형식(포트 포함)으로 만든다
 - apply는 하지 않는다. 10-network/20-eks state가 아직 없어 `plan`도 불가 → `init -backend=false` + `validate` + `tflint`까지
 
@@ -25,7 +25,7 @@ date: 2026-12-23
 |---|---|
 | 서울 리전 사양 확인 (읽기 전용 `aws rds/elasticache/mq/pricing` 조회) | ✅ RDS·Valkey 사양은 계획대로 가능 / ❌ **RabbitMQ `mq.t3.micro`는 주문 불가** (아래 🚨) |
 | 파일 구성 | ✅ `main.tf`(locals) / `security_groups.tf` / `rds.tf` / `dynamodb.tf` / `elasticache.tf` / `mq.tf` / `secrets.tf` / `outputs.tf` |
-| SG 4개 | ✅ `retail-{mysql,postgres,valkey,mq}`, 인바운드는 20-eks `node_security_group_id`에서 오는 해당 포트만 (`aws_vpc_security_group_ingress_rule` + SG 참조), egress 없음 |
+| SG ~~4개~~ 3개 | ✅ `retail-{mysql,postgres,valkey}` (~~`retail-mq`~~: B안 이전, ADR-014로 제거), 인바운드는 20-eks `node_security_group_id`에서 오는 해당 포트만 (`aws_vpc_security_group_ingress_rule` + SG 참조), egress 없음 |
 | RDS | ✅ `retail-catalog`(MySQL 8.4) / `retail-orders`(PostgreSQL 16), `db.t4g.micro`, gp3 20GiB, 암호화, `multi_az = var.multi_az`, 백업 1일, `skip_final_snapshot`, 삭제 보호 끔, **연장 지원 비활성화** |
 | DynamoDB | ✅ `retail-carts`, On-Demand, PK `id`, GSI `idx_global_customerId`(`customerId`, ALL) |
 | carts 정책 | ✅ `aws_iam_role_policy` → 20-eks `carts_role_name`. 테이블에 Get/Put/Update/DeleteItem, 인덱스에 Query만 |
@@ -164,6 +164,7 @@ ACTIVEMQ  SINGLE_INSTANCE  5.19        ← RabbitMQ 행이 없다
 ## ⏭ 다음 할 일
 - [x] 메인/사용자: Amazon MQ 대안 결정 → B (ADR-014, main `20b18dd`)
 - [ ] Wave 2 apply 후: 실제 마이너 버전 기록(`engine_version_actual`), catalog(Go)↔MySQL 8.4 `caching_sha2_password`, orders(JDBC)↔PostgreSQL `force_ssl` 연결 확인
+- [ ] Wave 2 apply 후: MySQL 8.4 기본 인증 `caching_sha2_password`로 catalog(Go, TLS 없는 DSN)가 연결되는지 catalog 로그에서 `Access denied`/`caching_sha2` 확인 (`kubectl logs -n catalog deploy/catalog | grep -iE 'access denied|caching_sha2'`)
 - [ ] platform-gitops: orders 차트 `rabbitmq.create: true`와 RabbitMQ 계정 처리 (30-data에는 MQ 시크릿이 없다)
 - [ ] infra-core와 확인: `node_security_group_id`가 실제 노드 ENI에 붙는 SG인지 (EKS 모듈의 node SG vs cluster primary SG)
 - [ ] ADR 후보: ephemeral/write-only 비밀번호로 state에 비밀번호 남기지 않기 (Terraform `>= 1.11` 필요)

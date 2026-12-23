@@ -23,9 +23,12 @@ variable "admin_cidrs" {
   type        = list(string)
 
   validation {
-    # 0.0.0.0/0이면 public endpoint를 인터넷 전체에 여는 것이므로 막는다
-    condition     = length(var.admin_cidrs) > 0 && alltrue([for c in var.admin_cidrs : can(cidrhost(c, 0)) && c != "0.0.0.0/0"])
-    error_message = "admin_cidrs는 1개 이상의 유효한 CIDR(예: 203.0.113.10/32)이어야 하고 0.0.0.0/0은 허용하지 않습니다."
+    # 0.0.0.0/0이나 넓은 대역이면 public endpoint를 사실상 인터넷에 여는 것이므로 /24보다 넓은 CIDR은 막는다
+    condition = length(var.admin_cidrs) > 0 && alltrue([
+      for c in var.admin_cidrs :
+      can(cidrhost(c, 0)) && c != "0.0.0.0/0" && try(tonumber(split("/", c)[1]) >= 24, false)
+    ])
+    error_message = "admin_cidrs는 1개 이상의 유효한 CIDR이어야 하고, 각 항목은 /24 이상으로 좁아야 합니다(예: 203.0.113.10/32). 0.0.0.0/0은 허용하지 않습니다."
   }
 }
 

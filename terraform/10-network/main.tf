@@ -22,7 +22,7 @@ module "vpc" {
   public_subnets = ["10.0.0.0/24", "10.0.1.0/24", "10.0.2.0/24"]
   # 노드와 파드가 놓이는 곳. VPC CNI prefix delegation이 /28 단위로 IP를 잡으므로 /20으로 넉넉히 둔다
   private_subnets = ["10.0.16.0/20", "10.0.32.0/20", "10.0.48.0/20"]
-  # RDS, ElastiCache, MQ 전용
+  # RDS, ElastiCache 등 데이터 계층 전용
   database_subnets = ["10.0.3.0/24", "10.0.4.0/24", "10.0.5.0/24"]
 
   # 30-data의 RDS가 이 이름(retail)으로 서브넷 그룹을 참조한다 (계약 database_subnet_group_name)

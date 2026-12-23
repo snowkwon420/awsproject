@@ -97,6 +97,18 @@ Plan: 33 to add, 0 to change, 0 to destroy.
 ### bootstrap local state 분실 대비
 에이전트 정의에 있던 검토 항목이지만, 이미 메인이 **ADR-013(bootstrap state를 S3 버킷으로 마이그레이션)** 으로 결정하고 반영했다 (`f918160`). 이번 작업에서는 다시 다루지 않았다.
 
+### 리뷰 반영 (reviewer, 차단 없음)
+| 항목 | 반영 |
+|---|---|
+| [권장] 연장 지원 자동 전환 | `upgrade_policy = { support_type = "STANDARD" }` 추가 (모듈 v21 입력 `upgrade_policy`). 지정하지 않으면 AWS 기본값 EXTENDED가 적용돼 표준 지원이 끝나면 요금이 6배로 자동 전환된다. STANDARD면 표준 지원 종료 시 자동 업그레이드된다 |
+| [참고] IRSA | `enable_irsa = false`. Pod Identity만 쓰므로 OIDC 공급자가 필요 없다. 설계 §15 "carts가 Pod Identity를 지원하지 않으면 IRSA로 대체"를 택할 때만 켠다 |
+| [참고] admin_cidrs | validation에 "모든 항목이 /24 이상으로 좁을 것" 추가, `0.0.0.0/0` 금지 유지 |
+| [참고] MQ 흔적 | 10-network 주석에서 MQ 언급 제거 (ADR-014) |
+| [참고] eks 21.31.0 | CHANGELOG 확인: 21.30.2 → 21.31.0 변경은 Karpenter 컨트롤러 IAM 권한(노드 재부팅) 하나뿐이라 이 구성에 영향 없음 → 유지 |
+| 노드 IMDS와 carts | hop limit 1이라 carts 파드도 IMDS로 리전을 못 알아낸다. hop limit은 바꾸지 않고, platform-gitops가 carts ConfigMap으로 `AWS_REGION`을 주입한다 (리뷰 B1) |
+| 레이어 교체 주의 | 20-eks를 교체(replace)해 `retail-carts` 역할이 다시 만들어지면 30-data를 다시 apply해야 carts의 DynamoDB 정책이 붙는다 |
+| 로컬 정리 | `10-network/.terraform` 삭제 후 `init -backend=false && validate` 통과 확인 |
+
 ## 📚 배운 것
 - **Gateway vs Interface 엔드포인트**: Gateway(S3, DynamoDB)는 라우트 테이블에 prefix list 경로를 넣는 방식이라 무료. Interface(ECR API, STS 등)는 서브넷마다 ENI를 만들어 시간당 요금이 붙는다. 그래서 Gateway만 썼다.
 - **private ECR 이미지와 S3 엔드포인트**: ECR은 이미지 레이어를 S3에서 내려준다. 그래서 S3 Gateway 엔드포인트만 있어도 레이어 다운로드는 NAT를 타지 않는다 (ECR API 호출과 public ECR은 여전히 NAT).

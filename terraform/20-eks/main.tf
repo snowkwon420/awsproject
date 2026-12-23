@@ -46,6 +46,16 @@ module "eks" {
   endpoint_public_access_cidrs = var.admin_cidrs
   endpoint_private_access      = true
 
+  # 지정하지 않으면 AWS 기본값 EXTENDED가 적용되어, 표준 지원이 끝나면 연장 지원 요금(6배)으로 자동 전환된다
+  # STANDARD면 표준 지원 종료 시 자동 업그레이드된다 (docs/03-cost-guardrails.md, 설계 §5 "연장 지원 사용 금지")
+  upgrade_policy = {
+    support_type = "STANDARD"
+  }
+
+  # Pod Identity만 쓰므로 IRSA용 OIDC 공급자를 만들지 않는다
+  # 설계 §15의 대안(앱 SDK가 Pod Identity를 지원하지 않아 IRSA로 대체)을 택할 때만 true로 켠다
+  enable_irsa = false
+
   # aws-auth ConfigMap 대신 EKS API(Access Entries)로만 인증을 관리한다
   authentication_mode = "API"
 

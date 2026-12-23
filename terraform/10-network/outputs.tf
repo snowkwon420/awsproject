@@ -26,7 +26,7 @@ output "private_subnet_ids" {
 }
 
 output "database_subnet_ids" {
-  description = "database 서브넷 3개 (ElastiCache, MQ)"
+  description = "database 서브넷 3개 (30-data의 ElastiCache 등)"
   value       = module.vpc.database_subnets
 }
 

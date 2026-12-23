@@ -28,6 +28,11 @@ model: inherit
 - `terraform fmt`, `terraform init -backend=false && terraform validate`
 - `helm template`으로 차트와 values 렌더링 확인 (가능한 범위에서), YAML 문법 확인
 
+## 도구 활용
+- AWS 관련 사실(서비스 동작, 제약, 버전, 가격)은 기억이나 웹 검색보다 **설치된 AWS 스킬과 aws-mcp**를 먼저 쓴다. 추측하지 않는다
+- 이 역할에서 주로 쓸 스킬: `aws-containers`(EKS 애드온, LBC, Pod Identity 연동), `aws-iam`(ESO, LBC 권한), `aws-observability`(Prometheus, CloudWatch 지표)
+- aws-mcp는 읽기 전용 조회와 문서 확인에만 쓴다 (리소스 생성·변경 금지)
+
 ## 금지
 - apply/destroy, make 계열, git push, kubectl로 클러스터 변경
 - 담당 밖 파일 수정. 계약 변경이 필요하면 멈추고 보고한다

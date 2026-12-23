@@ -22,6 +22,11 @@ model: inherit
 - 정상 버전/버그 버전 시나리오를 재현하는 방법 문서화
 - 액션은 버전(가능하면 SHA)으로 고정, 워크플로 권한은 최소로
 
+## 도구 활용
+- AWS 관련 사실(서비스 동작, 제약, 버전, 가격)은 기억이나 웹 검색보다 **설치된 AWS 스킬과 aws-mcp**를 먼저 쓴다. 추측하지 않는다
+- 이 역할에서 주로 쓸 스킬: `aws-iam`(GHA OIDC 역할), `aws-containers`(ECR, 이미지), `aws-observability`(Rollouts 분석 지표)
+- aws-mcp는 읽기 전용 조회와 문서 확인에만 쓴다 (리소스 생성·변경 금지)
+
 ## 금지
 - git push, 시크릿 하드코딩, apply/destroy, 클러스터 변경
 - 담당 밖 파일 수정. bootstrap OIDC 역할 권한 변경이 필요하면 보고한다

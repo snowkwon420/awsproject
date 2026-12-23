@@ -28,6 +28,11 @@ model: inherit
 - `terraform fmt`, `terraform init -backend=false && terraform validate`
 - 사양별 대략 월 비용을 계산해 `docs/03-cost-guardrails.md`와 다르면 작업 일지에 적는다
 
+## 도구 활용
+- AWS 관련 사실(서비스 동작, 제약, 버전, 가격)은 기억이나 웹 검색보다 **설치된 AWS 스킬과 aws-mcp**를 먼저 쓴다. 추측하지 않는다
+- 이 역할에서 주로 쓸 스킬: `aws-database`(RDS, ElastiCache, DynamoDB 사양과 제약), `aws-messaging-and-streaming`(Amazon MQ), `aws-iam`(carts 정책), `aws-billing-and-cost-management`(비용)
+- aws-mcp는 읽기 전용 조회와 문서 확인에만 쓴다 (리소스 생성·변경 금지)
+
 ## 금지
 - apply/destroy/import, make 계열, git push
 - 담당 밖 파일 수정. 계약 변경이 필요하면 멈추고 보고한다

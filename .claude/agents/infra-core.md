@@ -27,6 +27,11 @@ model: inherit
 - `terraform fmt -recursive`, `terraform init -backend=false && terraform validate` (레이어마다)
 - 모듈 버전은 Terraform Registry에서 최신 안정 버전을 확인해 정확히 고정하고, AWS provider `~> 6.0`와 호환되는지 확인한다
 
+## 도구 활용
+- AWS 관련 사실(서비스 동작, 제약, 버전, 가격)은 기억이나 웹 검색보다 **설치된 AWS 스킬과 aws-mcp**를 먼저 쓴다. 추측하지 않는다
+- 이 역할에서 주로 쓸 스킬: `aws-iam`(OIDC 신뢰 정책, Pod Identity 역할), `aws-containers`(EKS, 애드온, 노드 그룹), `aws-networking`(VPC 주변 서비스), `aws-billing-and-cost-management`(비용 확인)
+- aws-mcp는 읽기 전용 조회와 문서 확인에만 쓴다 (리소스 생성·변경 금지)
+
 ## 금지
 - apply/destroy/import, make up/down/bootstrap, git push (설정에서 막혀 있음)
 - 담당 밖 파일 수정. 계약 변경이 필요하면 멈추고 보고한다

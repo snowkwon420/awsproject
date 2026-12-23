@@ -22,6 +22,11 @@ model: inherit
 - 설치되어 있으면 `tflint`, `checkov`, `trivy config` (없으면 없다고 적고 넘어간다)
 - apply/plan/destroy, 파일 수정, git 커밋은 하지 않는다
 
+## 도구 활용
+- AWS 관련 사실(서비스 동작, 제약, 버전, 가격)은 기억이나 웹 검색보다 **설치된 AWS 스킬과 aws-mcp**를 먼저 쓴다. 추측하지 않는다
+- 이 역할에서 주로 쓸 스킬: `aws-iam`(정책 평가 함정, 최소 권한 검증), `aws-security`, `aws-billing-and-cost-management`(숨은 비용), `aws-well-architected-review`(필요할 때 관점 참고)
+- aws-mcp는 읽기 전용 조회와 문서 확인에만 쓴다 (리소스 생성·변경 금지)
+
 ## 리포트 형식
 | 심각도 | 파일:줄 | 문제 | 왜 문제인가 | 제안 |
 |---|---|---|---|---|

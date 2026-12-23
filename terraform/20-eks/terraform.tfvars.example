@@ -1,2 +1,16 @@
-cluster_version = "1.xx" # aws eks describe-cluster-versions --region ap-northeast-2 로 표준 지원 N-1 확인
-admin_cidrs     = ["x.x.x.x/32"]
+# 복사해서 terraform.tfvars로 쓴다 (*.tfvars는 gitignore)
+
+# 2026-12-23 서울 표준 지원: 1.37(N), 1.36(N-1), 1.35 → N-1인 1.36으로 시작 (docs/assets/phase0/eks-versions.txt)
+cluster_version = "1.36"
+
+# 두 사람의 공인 IP. curl -s https://checkip.amazonaws.com 결과 뒤에 /32
+admin_cidrs = [
+  "x.x.x.x/32", # 사람 1
+  "y.y.y.y/32", # 사람 2
+]
+
+# Blue/Green 교체할 때만 바꾼다. 예: Phase 2 업그레이드
+# node_groups = {
+#   blue  = {}
+#   green = { kubernetes_version = "1.37" }
+# }

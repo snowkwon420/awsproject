@@ -127,7 +127,7 @@ ACTIVEMQ  SINGLE_INSTANCE  5.19        ← RabbitMQ 행이 없다
 - **IAM 최소 권한을 앱 코드에서 뽑기**: 문서나 `dynamodb:*` 대신 SDK 호출(`table.getItem` 등)을 보고 액션 목록을 만든다. GSI 쿼리는 `table/<name>/index/<index>` ARN이 따로 필요하다.
 
 ## 🚨 문제와 해결
-- [TS-draft-infra-data-mq-t3-micro-rabbitmq-unavailable](../troubleshooting/TS-draft-infra-data-mq-t3-micro-rabbitmq-unavailable.md): 서울(그리고 us-east-1)에서 RabbitMQ용 `mq.t3.micro`가 주문 불가. 최소 `mq.m7g.medium`. → **사용자가 B안(클러스터 안 RabbitMQ) 선택, ADR-014. 30-data에서 MQ 제거** (위 "사용자 결정" 섹션)
+- [TS-003-mq-t3-micro-rabbitmq-unavailable](../troubleshooting/TS-003-mq-t3-micro-rabbitmq-unavailable.md): 서울(그리고 us-east-1)에서 RabbitMQ용 `mq.t3.micro`가 주문 불가. 최소 `mq.m7g.medium`. → **사용자가 B안(클러스터 안 RabbitMQ) 선택, ADR-014. 30-data에서 MQ 제거** (위 "사용자 결정" 섹션)
 - MySQL 8.0 표준 지원 종료(2026-07-31) → 8.4로 결정 (설계의 "8.x" 범위 안이라 계약·설계 변경 없음)
 - `validate` 경고: `global_secondary_index`의 `hash_key`가 provider 6.75.0에서 deprecated → GSI 안의 `key_schema { attribute_name, key_type = "HASH" }` 블록으로 바꿔 경고 해결
 

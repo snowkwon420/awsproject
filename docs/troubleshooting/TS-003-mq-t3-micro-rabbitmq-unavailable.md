@@ -1,5 +1,5 @@
 ---
-title: "TS-draft-infra-data-mq-t3-micro-rabbitmq-unavailable"
+title: "TS-003-mq-t3-micro-rabbitmq-unavailable"
 type: troubleshooting
 status: resolved   # workaround: in-cluster RabbitMQ (ADR-014)
 phase: 1
@@ -11,7 +11,7 @@ tags:
 date: 2026-12-23
 ---
 
-# TS-draft · 서울 리전에서 RabbitMQ용 mq.t3.micro를 주문할 수 없다
+# TS-003 · 서울 리전에서 RabbitMQ용 mq.t3.micro를 주문할 수 없다
 
 | 항목 | 내용 |
 |---|---|

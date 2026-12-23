@@ -1,0 +1,9 @@
+ecr_repository_urls = {
+  "cart" = "<ACCOUNT_ID>.dkr.ecr.ap-northeast-2.amazonaws.com/retail-store-sample-cart"
+  "catalog" = "<ACCOUNT_ID>.dkr.ecr.ap-northeast-2.amazonaws.com/retail-store-sample-catalog"
+  "checkout" = "<ACCOUNT_ID>.dkr.ecr.ap-northeast-2.amazonaws.com/retail-store-sample-checkout"
+  "orders" = "<ACCOUNT_ID>.dkr.ecr.ap-northeast-2.amazonaws.com/retail-store-sample-orders"
+  "ui" = "<ACCOUNT_ID>.dkr.ecr.ap-northeast-2.amazonaws.com/retail-store-sample-ui"
+}
+github_actions_role_arn = "arn:aws:iam::<ACCOUNT_ID>:role/retail-github-actions"
+state_bucket = "awsproject-tfstate-<ACCOUNT_ID>"

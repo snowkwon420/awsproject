@@ -92,6 +92,7 @@ flowchart LR
 | Amazon MQ | `retail-orders-mq` | 30 |
 | Secrets Manager | `retail/catalog-db`, `retail/orders-db`, `retail/orders-mq` | 30 |
 | ECR | `retail-store-sample-{ui,catalog,cart,orders,checkout}` (upstream 이미지 이름을 따라 `cart` 단수. 서비스·네임스페이스는 `carts`) | bootstrap |
+| GitHub Actions OIDC 역할 | `retail-github-actions` (main 브랜치만, ECR push 권한만) | bootstrap |
 
 Secrets Manager 값은 JSON `{"username": "...", "password": "..."}` 형식으로 저장한다.
 

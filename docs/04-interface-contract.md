@@ -6,7 +6,7 @@ tags:
   - personal-project
   - eks
   - terraform
-updated: 2026-12-19
+updated: 2026-12-23
 ---
 
 # 레이어 인터페이스 계약
@@ -30,7 +30,7 @@ flowchart LR
 ```
 
 - 레이어 사이: `terraform_remote_state` (S3 `awsproject-tfstate-<account_id>/<layer>/terraform.tfstate`)
-- Terraform → gitops: **ArgoCD cluster secret의 annotation** (GitOps Bridge 패턴, ADR-011). 재구축할 때마다 바뀌는 값(MQ 엔드포인트, VPC ID 등)을 Git에 고정하지 않기 위해서다
+- Terraform → gitops: **ArgoCD cluster secret의 annotation** (GitOps Bridge 패턴, ADR-011). 재구축할 때마다 바뀌는 값(VPC ID, DB 엔드포인트 등)을 Git에 고정하지 않기 위해서다
 
 ## 2. 레이어별 outputs
 
@@ -42,7 +42,7 @@ flowchart LR
 | `azs` | list(string) | `["ap-northeast-2a", ...]` | 참고용 |
 | `public_subnet_ids` | list(string) | 3개 | 참고용 (ALB는 태그로 찾음) |
 | `private_subnet_ids` | list(string) | 3개 | 20-eks |
-| `database_subnet_ids` | list(string) | 3개 | 30-data (ElastiCache, MQ) |
+| `database_subnet_ids` | list(string) | 3개 | 30-data (ElastiCache) |
 | `database_subnet_group_name` | string | `retail` | 30-data (RDS) |
 
 ### 20-eks
@@ -63,10 +63,10 @@ flowchart LR
 | `orders_db_endpoint` | string | `host:5432` | 40-platform |
 | `carts_table_name` | string | `retail-carts` | 40-platform |
 | `checkout_redis_endpoint` | string | `host:6379` | 40-platform |
-| `orders_mq_endpoint` | string | `amqps://host:5671` | 40-platform |
-| `secret_names` | map(string): `catalog_db`, `orders_db`, `orders_mq` | `retail/catalog-db` 등 | 참고용 |
+| `secret_names` | map(string): `catalog_db`, `orders_db` | `retail/catalog-db` 등 | 참고용 |
 
 > 엔드포인트는 차트 values에 그대로 넣을 수 있는 형식(포트 포함)으로 내보낸다.
+> RabbitMQ는 Amazon MQ가 아니라 **클러스터 안에서 orders 차트로 띄운다** (ADR-014). 그래서 30-data에는 MQ 관련 리소스와 output이 없다.
 
 ### 40-platform
 | output | 내용 |
@@ -85,12 +85,11 @@ flowchart LR
 | EKS 클러스터 | `retail-eks` | 20 |
 | 노드 그룹 | `var.node_groups`의 키 (`blue`, `green`) | 20 |
 | IAM 역할 (Pod Identity) | `retail-carts`, `retail-lbc`, `retail-eso`, `retail-ebs-csi` | 20 |
-| 보안 그룹 | `retail-mysql`, `retail-postgres`, `retail-valkey`, `retail-mq` | 30 |
+| 보안 그룹 | `retail-mysql`, `retail-postgres`, `retail-valkey` | 30 |
 | RDS 식별자 / DB 이름 | `retail-catalog` / `catalog`, `retail-orders` / `orders` | 30 |
 | DynamoDB | `retail-carts` (PK `id`, GSI `idx_global_customerId`) | 30 |
 | ElastiCache | `retail-checkout` | 30 |
-| Amazon MQ | `retail-orders-mq` | 30 |
-| Secrets Manager | `retail/catalog-db`, `retail/orders-db`, `retail/orders-mq` | 30 |
+| Secrets Manager | `retail/catalog-db`, `retail/orders-db` | 30 |
 | ECR | `retail-store-sample-{ui,catalog,cart,orders,checkout}` (upstream 이미지 이름을 따라 `cart` 단수. 서비스·네임스페이스는 `carts`) | bootstrap |
 | GitHub Actions OIDC 역할 | `retail-github-actions` (main 브랜치만, ECR push 권한만) | bootstrap |
 
@@ -103,7 +102,7 @@ Secrets Manager 값은 JSON `{"username": "...", "password": "..."}` 형식으�
 | 플랫폼 네임스페이스 | `argocd`, `external-secrets`, `argo-rollouts`, `monitoring`, LBC는 `kube-system` |
 | Pod Identity 연결 (ns/sa) | `carts/carts`, `kube-system/aws-load-balancer-controller`, `external-secrets/external-secrets`, `kube-system/ebs-csi-controller-sa` |
 | ESO 저장소 | `ClusterSecretStore` `aws-secrets-manager` |
-| ESO가 만드는 Secret | `catalog/catalog-db`, `orders/orders-db`, `orders/orders-rabbitmq` |
+| ESO가 만드는 Secret | `catalog/catalog-db`, `orders/orders-db` (RabbitMQ 계정은 orders 차트가 클러스터 안에서 관리) |
 | ALB IngressGroup | `retail` |
 
 ## 4. ArgoCD cluster secret (GitOps Bridge)
@@ -118,7 +117,6 @@ Secrets Manager 값은 JSON `{"username": "...", "password": "..."}` 형식으�
 | `aws_vpc_id` | 10-network `vpc_id` (LBC `vpcId`) |
 | `catalog_db_endpoint` | 30-data |
 | `orders_db_endpoint` | 30-data |
-| `orders_mq_endpoint` | 30-data |
 | `carts_table_name` | 30-data |
 | `checkout_redis_endpoint` | 30-data |
 

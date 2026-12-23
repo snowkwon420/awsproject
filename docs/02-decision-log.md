@@ -16,7 +16,7 @@ updated: 2026-12-23
 | # | 제목 | 상태 | 날짜 |
 |---|---|---|---|
 | ADR-001 | IaC는 Terraform, 레이어 분리 | 채택 | 2026-12-18 |
-| ADR-002 | 백엔드는 AWS 관리형, Single-AZ 최소 사양 | 채택 | 2026-12-18 |
+| ADR-002 | 백엔드는 AWS 관리형, Single-AZ 최소 사양 | 채택 (MQ는 ADR-014로 대체) | 2026-12-18 |
 | ADR-003 | NAT Gateway 1개, Gateway 엔드포인트만 사용 | 채택 | 2026-12-18 |
 | ADR-004 | Terraform과 ArgoCD의 경계 | 채택 | 2026-12-18 |
 | ADR-005 | 노드는 Graviton Spot Managed Node Group | 채택 | 2026-12-18 |
@@ -28,6 +28,7 @@ updated: 2026-12-23
 | ADR-011 | Terraform → gitops 값 전달은 ArgoCD cluster secret annotation (GitOps Bridge) | 채택 | 2026-12-19 |
 | ADR-012 | 2인 협업 계정 구조: Organizations 멤버 계정 + IAM Identity Center | 채택 | 2026-12-23 |
 | ADR-013 | bootstrap state도 S3 state 버킷에 둔다 | 채택 | 2026-12-23 |
+| ADR-014 | RabbitMQ는 Amazon MQ 대신 클러스터 안에서 운영 | 채택 | 2026-12-23 |
 
 ---
 
@@ -43,6 +44,7 @@ updated: 2026-12-23
 - 배경: 실무에 가까운 구성을 원한다. 다만 검증 대상은 클러스터와 배포의 무중단이지 DB 장애 조치가 아니다.
 - 결정: RDS(`db.t4g.micro`), ElastiCache Valkey(`cache.t4g.micro`), Amazon MQ(`mq.t3.micro`)를 Single-AZ로 둔다. DynamoDB는 On-Demand. upstream의 Aurora와 OpenSearch는 쓰지 않는다.
 - 결과: 데이터 계층 비용이 월 약 $80 수준(상시 운영 기준). Multi-AZ는 `var.multi_az`로 켤 수 있다.
+- 변경: Amazon MQ 부분은 [ADR-014](#adr-014)로 대체됨 (2026-12-23). MySQL은 8.0 표준 지원 종료로 8.4 LTS 사용.
 
 ## ADR-003
 **NAT Gateway 1개, Gateway 엔드포인트만 사용**
@@ -115,3 +117,10 @@ updated: 2026-12-23
 - 결정: 첫 apply 뒤 `terraform init -migrate-state`로 같은 버킷의 `bootstrap/terraform.tfstate`로 옮긴다. 이후 `make bootstrap`은 다른 레이어와 같은 backend 설정을 쓴다. 새 계정에서 처음 만드는 절차는 `terraform/bootstrap/versions.tf` 주석에 남긴다.
 - 대안: local 유지 + 수동 백업(사람에 의존), 분실 시 `terraform import`로 복구(리소스 20개를 하나씩 import해야 함).
 - 결과: versioning, 암호화, `use_lockfile`을 다른 레이어와 똑같이 받는다. 버킷이 자기 state를 담는 구조라 버킷을 지우면 안 되며, `prevent_destroy`로 막는다.
+
+## ADR-014
+**RabbitMQ는 Amazon MQ 대신 클러스터 안에서 운영**
+- 배경: Wave 1에서 서울 리전 주문 가능 옵션을 조회해 보니(`aws mq describe-broker-instance-options`), RabbitMQ 엔진은 더 이상 `mq.t3.micro`를 지원하지 않고 가장 작은 타입이 `mq.m7g.medium`이었다. 상시 기준 월 ~$25 → ~$123, 작업 시간(월 80h) 기준 +$11로 늘어난다. (원문: worklog `2026-12-23-infra-data-data-layer`, TS-draft `mq-t3-micro-rabbitmq-unavailable`)
+- 결정: orders 차트의 내장 RabbitMQ(`rabbitmq.create: true`)를 클러스터 안 파드로 띄운다. 30-data에서 Amazon MQ, MQ 보안 그룹, `retail/orders-mq` 시크릿, `orders_mq_endpoint` output을 뺀다.
+- 대안: A) `mq.m7g.medium`(관리형 유지, 비용 증가), C) in-memory 메시징(비용 0이지만 주문 이벤트 흐름이 빠짐), D) ActiveMQ `mq.t3.micro`(orders 앱이 지원하지 않음).
+- 결과: 추가 비용 $0. 대신 RabbitMQ 운영(재시작, 데이터 유실 가능성)을 우리가 책임진다. **Phase 2에서 노드 교체나 Spot 회수로 RabbitMQ 파드가 재시작되면 k6 결과에 섞일 수 있으므로**, 재시작 시점을 기록해 업그레이드 영향과 구분한다. 관리형 vs 자체 운영의 트레이드오프는 면접 포인트로 정리한다.

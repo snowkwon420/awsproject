@@ -6,7 +6,7 @@ tags:
   - personal-project
   - eks
   - aws
-updated: 2026-12-19
+updated: 2026-12-23
 ---
 
 # Phase 1 설계 — EKS 기반 Retail Store 구축
@@ -19,7 +19,7 @@ updated: 2026-12-19
 | 포함 | 제외 (나중 단계 또는 비용 때문에 제외) |
 |---|---|
 | VPC, EKS, Managed Node Group | 멀티 리전, DR |
-| RDS MySQL/PostgreSQL, DynamoDB, ElastiCache, Amazon MQ | OpenSearch(catalog 검색), Bedrock 챗봇(UI chat) |
+| RDS MySQL/PostgreSQL, DynamoDB, ElastiCache, RabbitMQ(클러스터 안, ADR-014) | OpenSearch(catalog 검색), Bedrock 챗봇(UI chat) |
 | ALB Ingress, Pod Identity, External Secrets | 커스텀 도메인, HTTPS (Phase 3 이후 선택) |
 | ArgoCD 부트스트랩, Prometheus/Grafana | Security Groups for Pods, 서비스 메시 |
 
@@ -36,12 +36,12 @@ flowchart LR
       argocd[ArgoCD] -.sync.-> ui
       eso[External Secrets]
       prom[Prometheus/Grafana]
+      mq[[RabbitMQ 파드<br/>orders 차트]]
     end
     subgraph DATA["database subnet"]
       mysql[(RDS MySQL<br/>catalog)]
       pg[(RDS PostgreSQL<br/>orders)]
       valkey[(ElastiCache Valkey<br/>checkout)]
-      mq[[Amazon MQ RabbitMQ<br/>orders]]
     end
     catalog --> mysql
     orders --> pg & mq
@@ -63,7 +63,7 @@ retail-store-sample-app의 서비스별 Helm 차트(`src/<svc>/chart`)를 그대
 | ui | Java | — | 다른 서비스 호출 | `app.endpoints.*` = `http://<svc>.<svc>.svc:80` |
 | catalog | Go | `mysql` | RDS MySQL | `endpoint: host:3306`, `secret.username/password` |
 | carts | Java | `dynamodb` | DynamoDB | `dynamodb.tableName` (+ IAM 권한) |
-| orders | Java | `postgres` / messaging `rabbitmq` | RDS PostgreSQL, Amazon MQ | `endpoint`, `database`, `rabbitmq.addresses: ["amqps://...:5671"]` |
+| orders | Java | `postgres` / messaging `rabbitmq` | RDS PostgreSQL, RabbitMQ(클러스터 안) | `endpoint`, `database`, `rabbitmq.addresses: ["amqps://...:5671"]` |
 | checkout | Node | `redis` | ElastiCache | `redis.endpoint: host:6379` (TLS 사용 안 함) |
 
 확인 사항:
@@ -80,7 +80,7 @@ retail-store-sample-app의 서비스별 Helm 차트(`src/<svc>/chart`)를 그대
 | VPC | 10.0.0.0/16 | | |
 | public | 10.0.0.0/24 · 10.0.1.0/24 · 10.0.2.0/24 | ALB, NAT | `kubernetes.io/role/elb=1` |
 | private | 10.0.16.0/20 · 10.0.32.0/20 · 10.0.48.0/20 | 노드, 파드 (VPC CNI) | `kubernetes.io/role/internal-elb=1` |
-| database | 10.0.3.0/24 · 10.0.4.0/24 · 10.0.5.0/24 | RDS, ElastiCache, MQ | DB 서브넷 그룹 |
+| database | 10.0.3.0/24 · 10.0.4.0/24 · 10.0.5.0/24 | RDS, ElastiCache | DB 서브넷 그룹 |
 
 - **NAT Gateway는 1개**만 둔다(AZ a). 해당 AZ에 장애가 나면 외부 통신이 끊기는 것을 감수한다 → [ADR-003](02-decision-log.md)
 - VPC 엔드포인트는 무료인 **Gateway 엔드포인트(S3, DynamoDB)** 만 쓴다. **private ECR**의 이미지 레이어는 S3에서 받으므로 NAT 데이터 비용이 줄어든다. 단 Phase 1에서 쓰는 upstream **public ECR**(`public.ecr.aws`) 이미지와 ECR API 호출은 NAT를 거친다. 실제 효과는 구축 후 NAT `BytesOutToDestination` 지표로 확인한다
@@ -135,7 +135,7 @@ retail-store-sample-app의 서비스별 Helm 차트(`src/<svc>/chart`)를 그대
 | orders | RDS PostgreSQL 16.x | `db.t4g.micro`, Single-AZ, gp3 20GiB | |
 | carts | DynamoDB `retail-carts` | On-Demand | PK `id`(S), GSI `idx_global_customerId`(`customerId`) |
 | checkout | ElastiCache **Valkey** | `cache.t4g.micro` 노드 1개 | Redis OSS보다 저렴, 프로토콜 호환. TLS 사용 안 함 |
-| orders | Amazon MQ RabbitMQ | `mq.t3.micro`, SINGLE_INSTANCE | 포트 5671 (AMQPS) |
+| orders | ~~Amazon MQ RabbitMQ~~ → **클러스터 안 RabbitMQ** | orders 차트 `rabbitmq.create: true` | 서울에서 `mq.t3.micro`(RabbitMQ) 주문 불가, 최소 `mq.m7g.medium` → ADR-014 |
 
 공통 설정: `deletion_protection = false`, `skip_final_snapshot = true`, 백업 보존 1일. 자주 만들고 지우는 실습 환경이기 때문이다. `var.multi_az` 변수 하나로 Multi-AZ로 전환할 수 있게 만든다.
 
@@ -157,7 +157,6 @@ retail-store-sample-app의 서비스별 Helm 차트(`src/<svc>/chart`)를 그대
 | retail-mysql | 3306 | 노드 SG |
 | retail-postgres | 5432 | 노드 SG |
 | retail-valkey | 6379 | 노드 SG |
-| retail-mq | 5671 | 노드 SG |
 | 노드 SG | 앱 포트 | ALB SG (LBC가 자동 관리) |
 
 Security Groups for Pods는 t4g 계열에서 지원이 제한되어 사용하지 않는다. 노드 SG 단위로 허용한다 → [ADR-006](02-decision-log.md)
@@ -165,10 +164,10 @@ Security Groups for Pods는 t4g 계열에서 지원이 제한되어 사용하지
 ## 9. 시크릿 흐름
 
 ```
-Terraform(30-data) ──random_password──▶ Secrets Manager  retail/catalog-db, retail/orders-db, retail/orders-mq
+Terraform(30-data) ──random_password──▶ Secrets Manager  retail/catalog-db, retail/orders-db
                                               │
                          ExternalSecret (ESO) ▼
-                     K8s Secret catalog-db / orders-db / orders-rabbitmq ──▶ 차트 secret.create=false, secret.name 지정
+                     K8s Secret catalog-db / orders-db ──▶ 차트 secret.create=false, secret.name 지정
 ```
 - Secrets Manager 시크릿은 `recovery_window_in_days = 0`으로 만든다. 그래야 destroy 직후 같은 이름으로 다시 만들 수 있다
 - Git에는 시크릿 값을 넣지 않는다. 엔드포인트처럼 민감하지 않은 값만 values에 넣는다
@@ -193,7 +192,7 @@ Terraform(30-data) ──random_password──▶ Secrets Manager  retail/catalo
 | `bootstrap` | tfstate용 S3 버킷, ECR 저장소, GitHub OIDC 공급자와 역할 (Budgets는 관리 계정 콘솔, ADR-012) | **상시 유지** | — |
 | `10-network` | VPC, 서브넷, NAT, Gateway 엔드포인트 | 작업할 때만 | — |
 | `20-eks` | EKS, 노드 그룹, 애드온, Pod Identity 연결, Access Entries | 작업할 때만 | network |
-| `30-data` | RDS ×2, DynamoDB, ElastiCache, MQ, Secrets Manager, SG | 작업할 때만 | network, eks(노드 SG) |
+| `30-data` | RDS ×2, DynamoDB, ElastiCache, Secrets Manager, SG | 작업할 때만 | network, eks(노드 SG) |
 | `40-platform` | ArgoCD Helm 설치 + 루트 Application(app-of-apps) + cluster secret(GitOps Bridge) | 작업할 때만 | network, eks, data |
 
 - 상태 파일: `s3://awsproject-tfstate-<account_id>/<layer>/terraform.tfstate`, `use_lockfile = true` (DynamoDB 락 테이블 없음)
@@ -242,4 +241,4 @@ gitops/
 | carts의 Pod Identity 지원 여부 | 지원하지 않으면 IRSA로 대체 (OIDC 공급자 추가) |
 | bootstrap local state 분실 | state 버킷이 생긴 뒤 bootstrap state도 같은 버킷(`bootstrap/terraform.tfstate`)으로 옮기는 방안을 Wave 1에서 검토. 분실 시 `terraform import`로 복구하는 절차를 런북에 남긴다 |
 | `make down` 시 ArgoCD가 앱을 다시 만듦 | 루트 앱이나 ApplicationSet이 남아 있으면 지운 Application이 다시 생겨 ALB가 정리되지 않을 수 있다. platform-gitops가 finalizer와 삭제 순서를 정하고 Makefile에 반영한다 |
-| Amazon MQ 생성 시간(약 15분) | 30-data를 다른 작업과 병렬로 진행 |
+| 클러스터 안 RabbitMQ가 노드 교체·Spot 회수 때 재시작됨 (ADR-014) | Phase 2에서 RabbitMQ 재시작 시점을 따로 기록해 k6 결과와 구분한다. 필요하면 PDB, 전용 노드 배치, 영속 볼륨을 검토한다 |

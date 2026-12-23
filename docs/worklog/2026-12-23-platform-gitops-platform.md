@@ -121,12 +121,37 @@ down:
 - [TS-draft PDB에 minAvailable/maxUnavailable이 함께 렌더링됨](../troubleshooting/TS-draft-platform-gitops-pdb-min-max-both.md)
 
 ## ⚠️ 남은 문제
-1. **carts의 region**: 차트에 env 추가 키가 없고, 코드(`DynamoDBConfiguration`)는 endpoint가 없으면 SDK 기본 region 체인을 쓴다. Pod Identity는 자격 증명(`AWS_CONTAINER_CREDENTIALS_FULL_URI`)만 넣는다(region은 확인 필요). 남은 경로는 IMDS → **노드의 IMDS hop limit이 2 이상이어야 한다** (infra-core 확인). 안 되면 `configMap.create: false`로 직접 ConfigMap을 만들어 `AWS_REGION`을 넣는 우회가 있다
+1. ~~**carts의 region**~~ → 리뷰 B1로 해결 (아래 "리뷰 반영"). 원래 메모: 차트에 env 추가 키가 없고, 코드(`DynamoDBConfiguration`)는 endpoint가 없으면 SDK 기본 region 체인을 쓴다. Pod Identity는 자격 증명(`AWS_CONTAINER_CREDENTIALS_FULL_URI`)만 넣는다(region은 확인 필요). 남은 경로는 IMDS → **노드의 IMDS hop limit이 2 이상이어야 한다** (infra-core 확인). 안 되면 `configMap.create: false`로 직접 ConfigMap을 만들어 `AWS_REGION`을 넣는 우회가 있다
 2. **RabbitMQ(Phase 2 메모)**: StatefulSet replicas 1, emptyDir, requests 없음(BestEffort). 노드 교체/Spot 회수 때 파드가 재시작되고 **큐에 남은 메시지가 사라진다**. replicas 1이라 PDB를 걸면(maxUnavailable 0) drain이 막히고, 차트에 rabbitmq용 PDB 키도 없다. Phase 2 측정 때 주문 이벤트 유실/orders 재연결 시간을 같이 본다. 필요하면 persistentVolume(gp3)을 켜되 AZ 고정을 감수
 3. orders가 RabbitMQ보다 먼저 뜨면 연결 실패로 재시작될 수 있다 (같은 Application, 같은 wave). 자연 회복되는지 Wave 2에서 확인
 4. 빈 directory source(ui/carts/checkout은 ExternalSecret 파일이 없음)가 ArgoCD에서 에러 없이 빈 source로 처리되는지 Wave 2에서 확인. 문제가 되면 templatePatch로 source를 조건부로 붙인다
 5. LBC readiness gate(`elbv2.k8s.aws/pod-readiness-gate-inject` 네임스페이스 label)는 Phase 2(reliability)에서 ui 네임스페이스에 추가 검토
 6. ESO 3.x 업그레이드, ApplicationSet health(LBC를 기다리지 않음)는 운영해 보고 판단
+
+## 🔁 리뷰 반영 (reviewer, 같은 날)
+| # | 지적 | 반영 |
+|---|---|---|
+| B1 (차단) | carts가 region을 못 찾는다: Pod Identity는 `AWS_REGION`을 넣지 않고, 노드 IMDS hop limit은 1(유지)이라 파드에서 IMDS 조회가 막힌다. 위 "남은 문제 1"이 실제 문제였다 | carts `configMap: {create: false, name: carts-config}` + 로컬 차트 `gitops/apps/charts/service-extras`가 `carts/carts-config`를 wave -1로 만든다. 키는 차트 `templates/configmap.yaml`의 dynamodb 분기와 같게(`RETAIL_CART_PERSISTENCE_PROVIDER`, `..._DYNAMODB_TABLE_NAME`, `..._DYNAMODB_CREATE_TABLE`) + `AWS_REGION`. `..._DYNAMODB_ENDPOINT`는 넣지 않음(값이 있으면 코드가 `Region.US_WEST_2`로 고정). 모든 서비스 Application에 source로 붙이고 carts일 때만 렌더링 |
+| 권장 | RabbitMQ 계정이 빈 값이면 ACCESS_REFUSED 가능 | `app.messaging.rabbitmq.secret.username/password: guest`. 공식 이미지 기본 계정이고 브로커는 ClusterIP라 비밀값이 아님 (주석) |
+| 권장 (계약 추가) | ui ALB가 0.0.0.0/0에 열림 | `var.ui_inbound_cidrs`(기본 `[]`) → 비어 있지 않을 때만 annotation `ui_inbound_cidrs`(쉼표 연결). ApplicationSet은 `hasKey`로 확인하고 있을 때만 `alb.ingress.kubernetes.io/inbound-cidrs`를 붙인다. 실제 IP는 `terraform.tfvars`(gitignore), `terraform.tfvars.example`에는 자리표시자 |
+| 참고 | tflint 없음 | `terraform/40-platform/.tflint.hcl`(bootstrap 복사), `tflint` 경고 0 |
+
+검증:
+```text
+$ terraform fmt -check && terraform validate && tflint   # 40-platform
+Success! The configuration is valid.   (tflint exit 0)
+
+# ArgoCD goTemplate 흉내: Go text/template + sprig v3.3.0 + missingkey=error 로 helm.values 블록 렌더링
+== nocidr ui ->            (빈 값)
+== cidr ui -> ingress.annotations.alb.ingress.kubernetes.io/inbound-cidrs: "203.0.113.10/32,198.51.100.0/24"
+== missing catalog_db_endpoint -> err=... map has no entry for key "catalog_db_endpoint"
+
+$ helm template (carts)   # 차트 ConfigMap 0개, Deployment envFrom → carts-config, service-extras가 carts-config 1개
+$ helm template (orders)  # Secret orders-rabbitmq에 USERNAME/PASSWORD 키 생성
+```
+- 배운 것: **goTemplate의 `missingkey=error`는 `.a.b` 접근에만 걸린다.** 선택 키는 `hasKey`로 먼저 확인하고 `index`로 읽으면 필수 키의 안전장치를 유지한 채 선택 키를 다룰 수 있다
+- 배운 것: 차트가 values로 열어 두지 않은 설정(env 추가)은 **차트가 참조하는 리소스를 대신 만들어 끼워 넣는** 방식으로 우회할 수 있다 (`configMap.create: false` + 같은 이름의 ConfigMap). 대신 차트를 올릴 때 configmap 템플릿의 키가 바뀌었는지 diff를 봐야 한다
+- 남은 확인: service-extras도 carts 외 서비스에서는 빈 source가 된다 (남은 문제 4와 같은 종류, Wave 2 확인)
 
 ## 💰 리소스 상태와 비용
 - AWS 리소스 생성 없음 (코드와 로컬 렌더링만)

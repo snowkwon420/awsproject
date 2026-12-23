@@ -37,10 +37,13 @@ app:
     # rabbitmq.create=true면 차트가 addresses를 orders-rabbitmq:5672로 직접 채운다
     rabbitmq:
       secret:
-        # 차트가 빈 Secret orders-rabbitmq를 만든다 (username/password 미지정 → 이미지 기본 guest 계정).
-        # 클러스터 안 ClusterIP로만 열리는 실습용 브로커라서 Secrets Manager에 두지 않는다 (ADR-014)
+        # 차트가 Secret orders-rabbitmq를 만든다. 비워 두면 Secret에 키가 없어 로그인 값이 비고 ACCESS_REFUSED가 날 수 있어서
+        # 공식 rabbitmq 이미지의 기본 계정 guest/guest를 명시한다. 비밀값이 아니다(이미지 기본값, 브로커는 ClusterIP로만 노출).
+        # Secrets Manager/ESO에 두지 않는 이유: ADR-014 (클러스터 안 실습용 브로커)
         create: true
         name: orders-rabbitmq
+        username: guest
+        password: guest
 
 # 차트 내장 RabbitMQ (StatefulSet replicas 1)
 rabbitmq:

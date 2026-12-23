@@ -17,6 +17,7 @@ ArgoCD가 동기화하는 디렉터리. Terraform(40-platform)은 ArgoCD, cluste
 | `apps/retail-appset.yaml` | ApplicationSet | 서비스 5개 (ui, catalog, carts, orders, checkout), upstream 차트 1.6.3 | 0 |
 | `apps/values/common.yaml`, `apps/values/<svc>.yaml` | Helm values | 공통 → 서비스별 순서로 적용 | |
 | `apps/external-secrets/*.yaml` | ExternalSecret | `catalog-db`, `orders-db`. 서비스 Application 안에서 wave -1 | |
+| `apps/charts/service-extras/` | 로컬 Helm 차트 | 차트 values로 못 만드는 보조 리소스. 지금은 `carts/carts-config` ConfigMap(AWS_REGION 포함) | 서비스 Application 안에서 wave -1 |
 | `apps/rollouts/` | | cicd 담당 (Phase 3) | |
 
 - 하위 Application이 Healthy가 될 때까지 다음 wave로 넘어가지 않게, argocd-cm에 `argoproj.io/Application` health check를 넣었다 (`terraform/40-platform/values/argocd.yaml`).

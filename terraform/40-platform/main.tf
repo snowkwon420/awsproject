@@ -48,16 +48,20 @@ resource "kubernetes_secret_v1" "in_cluster" {
       "environment"                    = var.environment
     }
 
-    annotations = {
-      aws_region              = var.region
-      aws_account_id          = data.aws_caller_identity.current.account_id
-      aws_cluster_name        = local.eks_name
-      aws_vpc_id              = local.network.vpc_id
-      catalog_db_endpoint     = local.data.catalog_db_endpoint
-      orders_db_endpoint      = local.data.orders_db_endpoint
-      carts_table_name        = local.data.carts_table_name
-      checkout_redis_endpoint = local.data.checkout_redis_endpoint
-    }
+    annotations = merge(
+      {
+        aws_region              = var.region
+        aws_account_id          = data.aws_caller_identity.current.account_id
+        aws_cluster_name        = local.eks_name
+        aws_vpc_id              = local.network.vpc_id
+        catalog_db_endpoint     = local.data.catalog_db_endpoint
+        orders_db_endpoint      = local.data.orders_db_endpoint
+        carts_table_name        = local.data.carts_table_name
+        checkout_redis_endpoint = local.data.checkout_redis_endpoint
+      },
+      # 선택 키: 값이 있을 때만 넣는다. ApplicationSet은 hasKey로 있는지 보고 ui Ingress에 붙인다
+      length(var.ui_inbound_cidrs) > 0 ? { ui_inbound_cidrs = join(",", var.ui_inbound_cidrs) } : {}
+    )
   }
 
   data = {

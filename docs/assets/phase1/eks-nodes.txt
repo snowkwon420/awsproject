@@ -1,0 +1,17 @@
+# 2026-12-24 20-eks apply 직후
+$ kubectl get nodes -L node-group,eks.amazonaws.com/capacityType,node.kubernetes.io/instance-type,topology.kubernetes.io/zone,kubernetes.io/arch
+NAME                                             STATUS   ROLES    AGE   VERSION               NODE-GROUP   CAPACITYTYPE   INSTANCE-TYPE   ZONE              ARCH
+ip-x-x-x-x   Ready    <none>   17m   v1.36.8-eks-8332631   blue         SPOT           t4g.medium      ap-northeast-2a   arm64
+ip-x-x-x-x    Ready    <none>   17m   v1.36.8-eks-8332631   blue         SPOT           m7g.medium      ap-northeast-2b   arm64
+ip-x-x-x-x    Ready    <none>   17m   v1.36.8-eks-8332631   blue         SPOT           t4g.medium      ap-northeast-2c   arm64
+
+$ allocatable pods/cpu/memory
+t4g.medium pods=98 cpu=1930m mem=3366756Ki
+m7g.medium pods=98 cpu=940m mem=3443740Ki
+t4g.medium pods=98 cpu=1930m mem=3366756Ki
+
+$ kubectl auth whoami
+ATTRIBUTE                                              VALUE
+Username                                               arn:aws:sts::<ACCOUNT_ID>:assumed-role/AWSReservedSSO_AdministratorAccess_91c74acd556418fe/snowkwon
+UID                                                    aws-iam-authenticator:<ACCOUNT_ID>:AROA2QAVPR7LLD6TOINTN
+Groups                                                 [system:authenticated]

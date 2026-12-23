@@ -83,14 +83,14 @@ spec:
               - $values/gitops/apps/values/{{ .svc }}.yaml
             # GitOps Bridge: 재구축마다 바뀌는 값만 cluster secret annotation에서 넣는다 (ADR-011)
             # carts 테이블 이름은 차트가 아니라 service-extras의 ConfigMap으로 들어간다.
-            # ui_inbound_cidrs는 선택 키라 hasKey로 확인한다 (.metadata.annotations.ui_inbound_cidrs로 직접 읽으면
-            # 키가 없을 때 missingkey=error로 실패한다)
+            # ui_inbound_cidrs는 선택 키라 index + with로 읽는다. index는 없는 키에 빈 값을 돌려줘서 missingkey=error에
+            # 걸리지 않는다. hasKey는 annotations가 map[string]string이라 타입 에러가 난다 (TS-005)
             values: |
               {{- if eq .svc "ui" }}
-              {{- if hasKey .metadata.annotations "ui_inbound_cidrs" }}
+              {{- with index .metadata.annotations "ui_inbound_cidrs" }}
               ingress:
                 annotations:
-                  alb.ingress.kubernetes.io/inbound-cidrs: {{ index .metadata.annotations "ui_inbound_cidrs" | quote }}
+                  alb.ingress.kubernetes.io/inbound-cidrs: {{ . | quote }}
               {{- end }}
               {{- else if eq .svc "catalog" }}
               app:

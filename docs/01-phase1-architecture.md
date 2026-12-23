@@ -190,7 +190,7 @@ Terraform(30-data) ──random_password──▶ Secrets Manager  retail/catalo
 
 | 레이어 | 리소스 | 수명 | 의존 |
 |---|---|---|---|
-| `bootstrap` | tfstate용 S3 버킷, ECR 저장소, GitHub OIDC 공급자와 역할, Budgets | **상시 유지** | — |
+| `bootstrap` | tfstate용 S3 버킷, ECR 저장소, GitHub OIDC 공급자와 역할 (Budgets는 관리 계정 콘솔, ADR-012) | **상시 유지** | — |
 | `10-network` | VPC, 서브넷, NAT, Gateway 엔드포인트 | 작업할 때만 | — |
 | `20-eks` | EKS, 노드 그룹, 애드온, Pod Identity 연결, Access Entries | 작업할 때만 | network |
 | `30-data` | RDS ×2, DynamoDB, ElastiCache, MQ, Secrets Manager, SG | 작업할 때만 | network, eks(노드 SG) |
@@ -222,7 +222,7 @@ gitops/
 
 | # | 작업 | 완료 기준 |
 |---|---|---|
-| 0 | 자격 증명, 도구(kubectl, docker), Budgets 설정 | `aws sts get-caller-identity` 성공 |
+| 0 | 계정 구조와 SSO, 도구(kubectl, docker), Budgets 설정 | `aws sts get-caller-identity`가 `awsproject-dev`의 `AWSReservedSSO_AdministratorAccess` 역할 |
 | 1 | bootstrap apply | S3 state 버킷과 ECR 생성 |
 | 2 | 10-network | 서브넷 9개, NAT 1개 |
 | 3 | 20-eks | `kubectl get nodes`에서 arm64 노드 3대 Ready |

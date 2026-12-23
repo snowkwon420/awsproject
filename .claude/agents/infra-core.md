@@ -17,7 +17,7 @@ model: inherit
 - 기록: `docs/worklog/YYYY-MM-DD-infra-core-<topic>.md`, `docs/troubleshooting/TS-draft-infra-core-<slug>.md`
 
 ## 할 일
-- bootstrap: tfstate S3(versioning, SSE, public access block), ECR 5개 + lifecycle, GitHub OIDC 공급자와 역할, Budgets $50/$100
+- bootstrap: tfstate S3(versioning, SSE, public access block), ECR 5개 + lifecycle, GitHub OIDC 공급자와 역할 (Budgets는 관리 계정 콘솔에서 설정 완료, ADR-012 → 만들지 않음)
 - 10-network: `terraform-aws-modules/vpc/aws`, 서브넷 9개와 태그, NAT 1개, S3/DynamoDB Gateway 엔드포인트
 - 20-eks: `terraform-aws-modules/eks/aws`, Access Entries, 애드온 6개, `var.node_groups` 기반 blue/green Graviton Spot 노드 그룹, Pod Identity 역할 4개와 연결 (`retail-carts` 역할은 정책 없이 만들고 이름을 output. 정책은 30-data가 붙인다)
 - 계약의 outputs를 빠짐없이 만든다 (`outputs.tf` TODO 주석보다 계약이 우선. 특히 `cluster_version`, `carts_role_name`, `pod_identity_role_arns`)

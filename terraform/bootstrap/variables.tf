@@ -13,8 +13,3 @@ variable "github_repos" {
   type        = list(string)
   default     = []
 }
-
-variable "budget_email" {
-  description = "AWS Budgets 알림 수신 이메일"
-  type        = string
-}

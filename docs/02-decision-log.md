@@ -6,7 +6,7 @@ tags:
   - personal-project
   - eks
   - adr
-updated: 2026-12-19
+updated: 2026-12-23
 ---
 
 # Decision Log (ADR)
@@ -26,6 +26,7 @@ updated: 2026-12-19
 | ADR-009 | CD는 GitHub Actions + ArgoCD + Argo Rollouts | 채택 | 2026-12-18 |
 | ADR-010 | 작업을 역할별 서브에이전트로 나누고, apply는 사용자가 직접 | 채택 | 2026-12-19 |
 | ADR-011 | Terraform → gitops 값 전달은 ArgoCD cluster secret annotation (GitOps Bridge) | 채택 | 2026-12-19 |
+| ADR-012 | 2인 협업 계정 구조: Organizations 멤버 계정 + IAM Identity Center | 채택 | 2026-12-23 |
 
 ---
 
@@ -95,3 +96,14 @@ updated: 2026-12-19
 - 결정: 40-platform이 30-data/20-eks/10-network의 outputs를 읽어 ArgoCD cluster secret의 annotation에 넣는다. ApplicationSet이 cluster generator로 annotation 값을 Helm values에 주입한다. 키 목록은 [04-interface-contract](04-interface-contract.md) §4.
 - 대안: Route53 private hosted zone에 고정 CNAME(MQ의 amqps는 TLS 인증서 호스트 이름이 맞지 않아 연결이 실패할 수 있음), 재구축 후 values를 고치는 스크립트(Git 이력이 지저분해지고 수동 단계가 생김).
 - 결과: 40-platform이 30-data에도 의존한다(apply 순서는 그대로). AWS EKS Blueprints의 GitOps Bridge와 같은 방식이라 실무 패턴을 익힐 수 있다.
+
+## ADR-012
+**2인 협업 계정 구조: Organizations 멤버 계정 + IAM Identity Center**
+- 배경: 팀원 1명과 하나의 AWS 환경을 함께 쓴다. root나 액세스 키를 공유하면 누가 무엇을 했는지 구분할 수 없고, 사람이 빠질 때 키를 모두 바꿔야 한다.
+- 결정:
+  - 관리 계정(snowkwon)은 결제와 조직 관리 전용으로 두고 root만 쓴다(MFA). 리소스는 멤버 계정 `awsproject-dev`에만 만든다.
+  - IAM Identity Center(서울, **단일 리전** 조직 인스턴스)에 사람마다 사용자를 만들고, 그룹 `awsproject-admins` → 권한 세트 `AdministratorAccess`(세션 8시간) → `awsproject-dev`에 할당한다. 관리 계정에는 권한을 할당하지 않는다.
+  - CLI는 `aws configure sso`로 연결하고, 두 사람 모두 프로필 이름을 `awsproject`로 맞춘다. 영구 액세스 키는 만들지 않는다.
+  - 예산 알림은 관리 계정 콘솔에서 만든다(zero-spend, 월 $50, 수신자 2명). 관리 계정 예산은 조직 전체 비용을 합산해서 보므로, bootstrap Terraform에서 Budgets를 만들던 계획은 뺀다.
+- 대안: IAM 사용자 + 액세스 키(설정은 빠르지만 영구 키 관리가 필요하고 유출 위험이 큼), 단일 계정에 리소스 직접 생성(관리 계정이 사고 범위에 들어감), 사람마다 계정 분리(비용 2배), Identity Center 다중 리전(2인 실습에 과한 가용성, 추가 설정 필요).
+- 결과: CloudTrail에 사람별 이름이 남고 임시 자격 증명만 쓴다. AdministratorAccess는 넓은 권한이라 실무라면 작업별 최소 권한 세트와 Terraform 전용 역할로 나눈다(면접 포인트). 설정 과정의 문제는 [TS-001](troubleshooting/TS-001-free-plan-blocks-identity-center.md).

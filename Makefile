@@ -1,4 +1,7 @@
 # 사용법: make backend → make bootstrap(최초 1회) → make up / make down
+# 두 사람 모두 aws configure sso 프로필 이름을 awsproject로 맞춘다 (ADR-012)
+export AWS_PROFILE ?= awsproject
+
 LAYERS     := 10-network 20-eks 30-data 40-platform
 TF_DIR     := terraform
 ACCOUNT_ID  = $(shell aws sts get-caller-identity --query Account --output text)

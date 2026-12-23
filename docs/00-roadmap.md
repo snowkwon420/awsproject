@@ -5,7 +5,7 @@ status: active
 tags:
   - personal-project
   - eks
-updated: 2026-12-19
+updated: 2026-12-23
 ---
 
 # EKS Retail Store 프로젝트 로드맵
@@ -25,9 +25,10 @@ updated: 2026-12-19
 - Wave 0 (계약·에이전트 정의) ✅ → Wave 1 (코드 병렬 작성) → Wave 2 (사용자가 직접 apply) → Wave 3 (Phase 2·3 병렬)
 
 ## Phase 0. 준비
-- [ ] AWS 자격 증명 설정 (`aws configure sso` 또는 IAM 사용자)
+- [x] AWS 계정 구조: Organizations(관리 계정 snowkwon + 멤버 계정 `awsproject-dev`), IAM Identity Center, 2인 사용자 → ADR-012, [TS-001](troubleshooting/TS-001-free-plan-blocks-identity-center.md)
+- [x] AWS 자격 증명 설정 (`aws configure sso`, 프로필 `awsproject`) — 나 ✅ / 팀원 ⬜
 - [ ] `kubectl`, `docker` 설치
-- [ ] AWS Budgets 알림 ($50 / $100)
+- [x] AWS Budgets 알림 (관리 계정 콘솔: zero-spend, 월 $50) → ADR-012
 - [ ] GitHub 레포 생성, retail-store-sample-app fork
 - [ ] `terraform/bootstrap` apply (S3 state, ECR, GitHub OIDC)
 

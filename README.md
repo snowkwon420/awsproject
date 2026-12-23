@@ -20,7 +20,7 @@ EKS 기반 AWS 인프라 구축과 운영 프로젝트. 샘플 앱은 [retail-st
 ## 구조
 ```
 terraform/
-  bootstrap/    상시 유지: tfstate S3, ECR, GitHub OIDC, Budgets (local state)
+  bootstrap/    상시 유지: tfstate S3, ECR, GitHub OIDC (local state)
   10-network/   VPC, 서브넷, NAT, Gateway 엔드포인트
   20-eks/       EKS, 노드 그룹(blue/green), 애드온, Pod Identity
   30-data/      RDS x2, DynamoDB, ElastiCache Valkey, Amazon MQ, Secrets Manager

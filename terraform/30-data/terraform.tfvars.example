@@ -1,3 +1,0 @@
-# 서울 리전 RabbitMQ 최소 사양 (2026-12-23 조회). 상시 운영 시 월 약 $123, 하루 8시간 x 10일이면 약 $13.5
-# Amazon MQ 대신 다른 방식을 쓸지는 docs/worklog/2026-12-23-infra-data-data-layer.md 의 대안 표를 보고 결정한다
-mq_host_instance_type = "mq.m7g.medium"

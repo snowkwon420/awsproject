@@ -1,14 +1,13 @@
-# 앱 계정 3개의 비밀번호와 Secrets Manager 시크릿 (ADR-007)
-# ESO가 retail/* 시크릿을 읽어 K8s Secret(catalog-db, orders-db, orders-rabbitmq)으로 만든다
+# DB 계정 2개의 비밀번호와 Secrets Manager 시크릿 (ADR-007)
+# ESO가 retail/* 시크릿을 읽어 K8s Secret(catalog-db, orders-db)으로 만든다. RabbitMQ 계정은 orders 차트가 관리한다 (ADR-014)
 locals {
   credentials = {
     catalog_db = { name = "${var.project}/catalog-db", username = local.catalog_db_username }
     orders_db  = { name = "${var.project}/orders-db", username = local.orders_db_username }
-    orders_mq  = { name = "${var.project}/orders-mq", username = local.orders_mq_username }
   }
 }
 
-# 32자: MySQL 최대 41자, RabbitMQ 최소 12자 사이. 문자 종류별 최소 개수로 "서로 다른 문자 4개 이상"(MQ) 조건도 항상 만족한다
+# 32자: MySQL 최대 41자 이하. 문자 종류별 최소 개수를 둬서 너무 단순한 비밀번호가 나오지 않게 한다
 resource "random_password" "this" {
   for_each = local.credentials
 

@@ -20,12 +20,6 @@ output "checkout_redis_endpoint" {
   value       = "${aws_elasticache_replication_group.checkout.primary_endpoint_address}:${aws_elasticache_replication_group.checkout.port}"
 }
 
-# Amazon MQ가 주는 엔드포인트가 이미 amqps://host:5671 형식이다
-output "orders_mq_endpoint" {
-  description = "orders RabbitMQ (amqps://host:5671)"
-  value       = aws_mq_broker.orders.instances[0].endpoints[0]
-}
-
 output "secret_names" {
   description = "Secrets Manager 시크릿 이름 (ESO ExternalSecret이 참조)"
   value       = { for k, s in aws_secretsmanager_secret.this : k => s.name }

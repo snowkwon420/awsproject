@@ -1,7 +1,7 @@
 ---
 title: "TS-draft-infra-data-mq-t3-micro-rabbitmq-unavailable"
 type: troubleshooting
-status: workaround
+status: resolved   # workaround: in-cluster RabbitMQ (ADR-014)
 phase: 1
 tags:
   - troubleshooting
@@ -49,27 +49,27 @@ mq.m7g.large ... (이하 더 큰 타입)
 
 **근본 원인**: Amazon MQ for RabbitMQ에서 현재 지원하는 엔진 버전(3.13, 4.2, 4.3)은 `mq.t3.micro`에서 주문할 수 없다. 설계 당시 참고한 정보(upstream·블로그의 "t3.micro로 저렴하게")가 지금 기준으로는 오래된 것이었다. 가격표(Pricing API)는 기존 브로커 과금용으로 항목이 남아 있어서, 가격표만 보면 아직 쓸 수 있는 것처럼 보인다.
 
-## ✅ 해결 (임시: 사용자 결정 대기)
-- 사양을 임의로 올리지 않고, 인스턴스 타입을 **기본값 없는 변수**로 뺐다. 사용자가 `terraform.tfvars`에서 직접 고르지 않으면 apply가 진행되지 않는다.
+## ✅ 해결 (workaround: 클러스터 안 RabbitMQ, ADR-014)
+- 1차 대응: 사양을 임의로 올리지 않고 인스턴스 타입을 **기본값 없는 변수**(`mq_host_instance_type`, validation으로 `mq.m7g.*`/`mq.m5.*`만 허용)로 빼서 사용자 결정을 기다렸다. 대안 A~D와 비용은 작업 일지의 "Amazon MQ 대안" 표
+- 사용자 결정: **B안**. Amazon MQ를 쓰지 않고 orders 차트의 `rabbitmq.create: true`로 클러스터 안에서 RabbitMQ를 띄운다 (ADR-014, 계약 §2 갱신)
+- 30-data에서 제거: `mq.tf`(`aws_mq_broker.orders`), `retail-mq` SG, `retail/orders-mq` 시크릿과 `random_password`, `orders_mq_endpoint` output, `mq_host_instance_type` 변수, `terraform.tfvars.example`
 
 ```hcl
-variable "mq_host_instance_type" {
-  type = string
-  validation {
-    condition     = can(regex("^mq\\.(m7g|m5)\\.", var.mq_host_instance_type))
-    error_message = "RabbitMQ에서 주문 가능한 mq.m7g.* 또는 mq.m5.* 타입이어야 합니다 (mq.t3.micro는 이제 ActiveMQ 전용)."
-  }
+# main.tf: SG 대상에서 mq(5671) 제거
+data_ports = {
+  mysql    = 3306
+  postgres = 5432
+  valkey   = 6379
 }
 ```
 
-- `terraform.tfvars.example`에는 최소 사양 `mq.m7g.medium`(월 ~$123 상시, 80h ~$13.5)을 예시로 적었다.
-- 대안(클러스터 안 RabbitMQ, in-memory 메시징 등)과 비용 비교는 작업 일지의 "Amazon MQ 대안" 표.
-- 해결 확인 방법: 결정 후 `terraform plan`에서 `aws_mq_broker.orders`의 `host_instance_type` 확인, apply 후 콘솔/`aws mq describe-broker`로 상태 `RUNNING` 확인
+- 해결 확인 방법: `terraform validate` 성공, `tflint` exit 0, `grep -rn aws_mq terraform/30-data` 결과 없음. 30-data에 필수 입력 변수가 없어 `make 30-data`가 멈추지 않는다
+- 남는 트레이드오프: 클러스터 안 RabbitMQ는 관리형이 아니고(5672 평문), 노드 교체·Spot 회수 때 메시지가 유실될 수 있다 → Phase 2 측정 때 함께 본다
 
 ## 🛡 재발 방지
 - 설계 사양은 **가격표가 아니라 주문 가능 옵션 API**(`describe-orderable-db-instance-options`, `describe-broker-instance-options`, `describe-cache-engine-versions`)로 확인한다
 - validation 블록으로 RabbitMQ에서 주문 불가능한 타입을 plan 단계에서 막았다
-- `docs/03-cost-guardrails.md`와 ADR-002의 MQ 항목 갱신 필요 (메인 담당)
+- `docs/03-cost-guardrails.md`와 ADR-002의 MQ 항목은 메인이 ADR-014로 갱신했다
 
 ## 📚 배운 점
 - 클라우드 사양 정보는 빨리 낡는다. 설계 문서에 적은 "가장 싼 사양"은 구현 직전에 다시 조회해야 한다

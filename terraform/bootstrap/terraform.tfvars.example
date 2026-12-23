@@ -1,1 +1,5 @@
-github_repos = ["<owner>/awsproject", "<owner>/retail-store-sample-app"]
+# cp terraform.tfvars.example terraform.tfvars (terraform.tfvars는 gitignore 대상)
+github_repos = ["snowkwon420/awsproject", "snowkwon420/retail-store-sample-app"]
+
+# 기본값: main 브랜치에서 실행된 워크플로만 역할을 맡을 수 있다
+# github_oidc_sub_contexts = ["ref:refs/heads/main"]

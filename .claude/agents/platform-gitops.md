@@ -27,6 +27,7 @@ model: inherit
 ## 검증
 - `terraform fmt`, `terraform init -backend=false && terraform validate`
 - `helm template`으로 차트와 values 렌더링 확인 (가능한 범위에서), YAML 문법 확인
+- ApplicationSet 템플릿은 **실제와 같은 타입**으로 테스트한다: cluster generator의 `.metadata.annotations`/`labels`는 `map[string]string`이다. 선택 키는 `hasKey`가 아니라 `index`(+ `with`/`default`)로 읽는다 (TS-005)
 
 ## 도구 활용
 - AWS 관련 사실(서비스 동작, 제약, 버전, 가격)은 기억이나 웹 검색보다 **설치된 AWS 스킬과 aws-mcp**를 먼저 쓴다. 추측하지 않는다

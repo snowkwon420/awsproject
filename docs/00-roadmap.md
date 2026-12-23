@@ -22,7 +22,7 @@ updated: 2026-12-23
 
 ## 작업 방식
 - 역할별 서브에이전트로 나눠서 진행한다 → [05-agent-workflow](05-agent-workflow.md), ADR-010
-- Wave 0 (계약·에이전트 정의) ✅ → Wave 1 (코드 병렬 작성) → Wave 2 (사용자가 직접 apply) → Wave 3 (Phase 2·3 병렬)
+- Wave 0 (계약·에이전트 정의) ✅ → Wave 1 (코드 병렬 작성) ✅ PR #1~#3 → Wave 2 (사용자가 직접 apply) → Wave 3 (Phase 2·3 병렬)
 
 ## Phase 0. 준비
 - [x] AWS 계정 구조: Organizations(관리 계정 snowkwon + 멤버 계정 `awsproject-dev`), IAM Identity Center, 2인 사용자 → ADR-012, [TS-001](troubleshooting/TS-001-free-plan-blocks-identity-center.md)

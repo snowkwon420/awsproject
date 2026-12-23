@@ -1,0 +1,104 @@
+# Prometheus/Grafana (설계 §11): 보존 3일, PV 10GiB gp3, Alertmanager 끔
+# source 2개: 차트 + gp3 StorageClass(EKS는 gp3 StorageClass를 기본 제공하지 않는다)
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kube-prometheus-stack
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  sources:
+    - repoURL: https://github.com/snowkwon420/awsproject
+      targetRevision: main
+      path: gitops/platform/manifests/kube-prometheus-stack
+    - repoURL: https://prometheus-community.github.io/helm-charts
+      chart: kube-prometheus-stack
+      targetRevision: 96.9.4
+      helm:
+        releaseName: kube-prometheus-stack
+        valuesObject:
+          alertmanager:
+            enabled: false
+          # EKS 컨트롤 플레인 컴포넌트는 직접 긁을 수 없다 (관리형). 켜 두면 target이 계속 down으로 뜬다
+          kubeControllerManager:
+            enabled: false
+          kubeScheduler:
+            enabled: false
+          kubeEtcd:
+            enabled: false
+          # EKS kube-proxy는 metrics를 127.0.0.1에만 열어서 수집되지 않는다
+          kubeProxy:
+            enabled: false
+          grafana:
+            resources:
+              requests:
+                cpu: 50m
+                memory: 128Mi
+          prometheus:
+            prometheusSpec:
+              retention: 3d
+              retentionSize: 8GB
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 512Mi
+              # 다른 Helm 릴리스(Phase 3 앱)의 ServiceMonitor/PodMonitor도 고르게 한다
+              serviceMonitorSelectorNilUsesHelmValues: false
+              podMonitorSelectorNilUsesHelmValues: false
+              # StatefulSet을 지우면 PVC도 지운다 → EBS 볼륨이 고아로 남지 않게 (make down)
+              persistentVolumeClaimRetentionPolicy:
+                whenDeleted: Delete
+                whenScaled: Retain
+              storageSpec:
+                volumeClaimTemplate:
+                  spec:
+                    storageClassName: gp3
+                    accessModes: ["ReadWriteOnce"]
+                    resources:
+                      requests:
+                        storage: 10Gi
+              # 샘플 앱 차트는 ServiceMonitor 대신 prometheus.io/* 파드 annotation만 붙인다 (metrics.enabled 기본 true)
+              additionalScrapeConfigs:
+                - job_name: kubernetes-pods
+                  kubernetes_sd_configs:
+                    - role: pod
+                  relabel_configs:
+                    - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_scrape]
+                      action: keep
+                      regex: "true"
+                    - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_path]
+                      action: replace
+                      target_label: __metrics_path__
+                      regex: (.+)
+                    - source_labels: [__address__, __meta_kubernetes_pod_annotation_prometheus_io_port]
+                      action: replace
+                      regex: ([^:]+)(?::\d+)?;(\d+)
+                      replacement: $1:$2
+                      target_label: __address__
+                    - source_labels: [__meta_kubernetes_namespace]
+                      target_label: namespace
+                    - source_labels: [__meta_kubernetes_pod_name]
+                      target_label: pod
+                    - source_labels: [__meta_kubernetes_pod_label_app_kubernetes_io_name]
+                      target_label: app
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      # Prometheus Operator CRD가 커서 client-side apply annotation 한도를 넘는다
+      - ServerSideApply=true
+    retry:
+      limit: 10
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m

@@ -1,0 +1,19 @@
+{{- if eq .Values.svc "carts" }}
+# carts ConfigMap을 차트 대신 만든다 (carts values: configMap.create=false, name=carts-config)
+# 이유: Pod Identity는 AWS_REGION을 넣어 주지 않고, 노드 IMDS hop limit이 1이라 파드에서 IMDS로 region을 못 찾는다.
+# 차트에는 env를 추가하는 values 키가 없어서 envFrom으로 읽히는 ConfigMap에 AWS_REGION을 넣는다.
+# 나머지 키는 차트 1.6.3 templates/configmap.yaml(provider=dynamodb, dynamodb.create=false 분기)과 같다.
+# RETAIL_CART_PERSISTENCE_DYNAMODB_ENDPOINT는 넣지 않는다: 값이 있으면 코드가 region을 us-west-2로 고정한다
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: carts-config
+  annotations:
+    # Deployment(wave 0)보다 먼저
+    argocd.argoproj.io/sync-wave: "-1"
+data:
+  AWS_REGION: {{ required "awsRegion is required" .Values.awsRegion | quote }}
+  RETAIL_CART_PERSISTENCE_PROVIDER: dynamodb
+  RETAIL_CART_PERSISTENCE_DYNAMODB_TABLE_NAME: {{ required "cartsTableName is required" .Values.cartsTableName | quote }}
+  RETAIL_CART_PERSISTENCE_DYNAMODB_CREATE_TABLE: "false"
+{{- end }}

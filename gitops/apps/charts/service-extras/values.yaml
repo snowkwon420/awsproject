@@ -1,0 +1,4 @@
+# retail ApplicationSet이 서비스마다 채운다
+svc: ""
+awsRegion: ""
+cartsTableName: ""

@@ -1,0 +1,33 @@
+# retail-store-sample-catalog-chart 1.6.3 → RDS MySQL
+serviceAccount:
+  create: true
+  name: catalog
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    memory: 256Mi
+
+topologySpreadConstraints:
+  - maxSkew: 1
+    topologyKey: topology.kubernetes.io/zone
+    whenUnsatisfiable: ScheduleAnyway
+    labelSelector:
+      matchLabels:
+        app.kubernetes.io/name: catalog
+        app.kubernetes.io/instance: catalog
+        app.kubernetes.io/component: service
+    matchLabelKeys:
+      - pod-template-hash
+
+app:
+  persistence:
+    provider: mysql
+    # endpoint(host:3306)는 annotation catalog_db_endpoint에서 주입
+    database: catalog
+    secret:
+      # ESO가 만든 Secret catalog/catalog-db를 envFrom으로 읽는다 (ADR-007)
+      create: false
+      name: catalog-db

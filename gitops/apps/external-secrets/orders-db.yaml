@@ -1,0 +1,25 @@
+# Secrets Manager retail/orders-db {"username","password"} → Secret orders/orders-db (ADR-007, 계약 §3)
+# 키 이름은 orders 차트가 envFrom으로 읽는 환경 변수 이름이다 (chart templates/secret-db.yaml 기준)
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: orders-db
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: aws-secrets-manager
+  target:
+    name: orders-db
+    creationPolicy: Owner
+  data:
+    - secretKey: RETAIL_ORDERS_PERSISTENCE_USERNAME
+      remoteRef:
+        key: retail/orders-db
+        property: username
+    - secretKey: RETAIL_ORDERS_PERSISTENCE_PASSWORD
+      remoteRef:
+        key: retail/orders-db
+        property: password

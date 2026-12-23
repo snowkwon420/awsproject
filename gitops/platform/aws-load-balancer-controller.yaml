@@ -1,0 +1,60 @@
+# AWS Load Balancer Controller: ui Ingress(IngressGroup retail)로 ALB 1개를 만든다 (ADR-008)
+# clusterName/region/vpcId는 재구축마다 바뀌므로 cluster secret annotation에서 받는다 → ApplicationSet (ADR-011)
+# IAM은 Pod Identity(kube-system/aws-load-balancer-controller → retail-lbc)라서 SA annotation이 없다
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: aws-load-balancer-controller
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - clusters:
+        selector:
+          matchLabels:
+            environment: dev
+  template:
+    metadata:
+      name: aws-load-balancer-controller
+      # Application을 지우면 차트 리소스도 지운다 (make down 순서: 앱 Ingress가 먼저 지워진 뒤 삭제)
+      finalizers:
+        - resources-finalizer.argocd.argoproj.io
+    spec:
+      project: default
+      source:
+        repoURL: https://aws.github.io/eks-charts
+        chart: aws-load-balancer-controller
+        targetRevision: 3.8.0
+        helm:
+          releaseName: aws-load-balancer-controller
+          valuesObject:
+            clusterName: "{{ .metadata.annotations.aws_cluster_name }}"
+            region: "{{ .metadata.annotations.aws_region }}"
+            vpcId: "{{ .metadata.annotations.aws_vpc_id }}"
+            serviceAccount:
+              create: true
+              # Pod Identity 연결 이름과 같아야 한다 (계약 §3)
+              name: aws-load-balancer-controller
+            # type=LoadBalancer Service를 쓰지 않는다. 켜 두면 LBC가 뜨기 전 모든 Service 생성이
+            # webhook(failurePolicy Fail) 때문에 실패할 수 있다
+            enableServiceMutatorWebhook: false
+            resources:
+              requests:
+                cpu: 50m
+                memory: 128Mi
+      destination:
+        server: "{{ .server }}"
+        namespace: kube-system
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        retry:
+          limit: 10
+          backoff:
+            duration: 10s
+            factor: 2
+            maxDuration: 3m

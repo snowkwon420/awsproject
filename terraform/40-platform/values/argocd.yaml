@@ -1,0 +1,26 @@
+# argo/argo-cd 10.20.13 (ArgoCD v3.6.7) values
+# 접속은 port-forward만 쓴다 (Ingress 없음). SSO와 알림은 쓰지 않으므로 끈다 (노드 메모리 절약)
+
+dex:
+  enabled: false
+
+notifications:
+  enabled: false
+
+configs:
+  cm:
+    # app-of-apps에서 sync-wave가 "하위 Application이 Healthy가 될 때까지" 기다리게 하려면 필요하다.
+    # ArgoCD 1.8부터 Application 리소스의 health 판정이 기본에서 빠졌기 때문이다.
+    resource.customizations.health.argoproj.io_Application: |
+      hs = {}
+      hs.status = "Progressing"
+      hs.message = ""
+      if obj.status ~= nil then
+        if obj.status.health ~= nil then
+          hs.status = obj.status.health.status
+          if obj.status.health.message ~= nil then
+            hs.message = obj.status.health.message
+          end
+        end
+      end
+      return hs

@@ -1,0 +1,40 @@
+# Argo Rollouts: Phase 3 카나리/블루그린용 컨트롤러와 CRD. Phase 1에서는 설치만 한다
+# Rollout 리소스와 전략은 cicd 담당(gitops/apps/rollouts/)
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: argo-rollouts
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://argoproj.github.io/argo-helm
+    chart: argo-rollouts
+    targetRevision: 2.44.2
+    helm:
+      releaseName: argo-rollouts
+      valuesObject:
+        controller:
+          resources:
+            requests:
+              cpu: 20m
+              memory: 64Mi
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argo-rollouts
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+    retry:
+      limit: 10
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m

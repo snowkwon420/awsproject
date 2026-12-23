@@ -1,0 +1,46 @@
+# retail-store-sample-ui-chart 1.6.3
+serviceAccount:
+  create: true
+  name: ui
+
+# CPU request는 차트 기본(128m)보다 낮춘다: Spot 노드(1~2 vCPU) 3대에 서비스 10개 + 플랫폼을 올려야 해서.
+# 메모리는 JVM(MaxRAMPercentage=75)이 limit 기준으로 힙을 잡으므로 차트 기본값을 유지한다
+resources:
+  requests:
+    cpu: 100m
+    memory: 512Mi
+  limits:
+    memory: 512Mi
+
+topologySpreadConstraints:
+  - maxSkew: 1
+    topologyKey: topology.kubernetes.io/zone
+    whenUnsatisfiable: ScheduleAnyway
+    labelSelector:
+      matchLabels:
+        app.kubernetes.io/name: ui
+        app.kubernetes.io/instance: ui
+        app.kubernetes.io/component: service
+    # 롤링 업데이트 중 옛 ReplicaSet 파드를 계산에서 뺀다
+    matchLabelKeys:
+      - pod-template-hash
+
+app:
+  # 다른 서비스는 서비스별 네임스페이스에 있다 (설계 §3)
+  endpoints:
+    catalog: http://catalog.catalog.svc:80
+    carts: http://carts.carts.svc:80
+    orders: http://orders.orders.svc:80
+    checkout: http://checkout.checkout.svc:80
+
+# upstream은 NLB Service로 노출하지만 여기서는 ALB Ingress (ADR-008). Service는 ClusterIP 그대로
+ingress:
+  enabled: true
+  className: alb
+  annotations:
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/target-type: ip
+    # 이 Ingress를 ALB 1개(IngressGroup retail)에 묶는다 (계약 §3)
+    alb.ingress.kubernetes.io/group.name: retail
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP":80}]'
+    alb.ingress.kubernetes.io/healthcheck-path: /actuator/health/readiness

@@ -1,0 +1,2 @@
+# ApplicationSet이 cluster secret annotation aws_region으로 덮어쓴다. 비어 있으면 렌더링을 실패시킨다
+region: ""

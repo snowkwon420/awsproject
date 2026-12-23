@@ -1,0 +1,5 @@
+apiVersion: v2
+name: cluster-secret-store
+description: ClusterSecretStore aws-secrets-manager (region을 ApplicationSet이 annotation에서 주입)
+type: application
+version: 0.1.0

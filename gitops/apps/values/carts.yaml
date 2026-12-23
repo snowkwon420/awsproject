@@ -1,0 +1,31 @@
+# retail-store-sample-cart-chart 1.6.3 → DynamoDB
+# IAM은 Pod Identity 연결(carts/carts → retail-carts)이라 SA에 IRSA annotation을 달지 않는다
+serviceAccount:
+  create: true
+  name: carts
+
+resources:
+  requests:
+    cpu: 150m
+    memory: 512Mi
+  limits:
+    memory: 512Mi
+
+topologySpreadConstraints:
+  - maxSkew: 1
+    topologyKey: topology.kubernetes.io/zone
+    whenUnsatisfiable: ScheduleAnyway
+    labelSelector:
+      matchLabels:
+        app.kubernetes.io/name: carts
+        app.kubernetes.io/instance: carts
+        app.kubernetes.io/component: service
+    matchLabelKeys:
+      - pod-template-hash
+
+app:
+  persistence:
+    provider: dynamodb
+    dynamodb:
+      # tableName은 annotation carts_table_name에서 주입. 테이블은 30-data가 만든다
+      createTable: false

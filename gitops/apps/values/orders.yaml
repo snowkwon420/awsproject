@@ -1,0 +1,54 @@
+# retail-store-sample-orders-chart 1.6.3 → RDS PostgreSQL + 차트 내장 RabbitMQ (ADR-014)
+serviceAccount:
+  create: true
+  name: orders
+
+resources:
+  requests:
+    cpu: 150m
+    memory: 512Mi
+  limits:
+    memory: 512Mi
+
+topologySpreadConstraints:
+  - maxSkew: 1
+    topologyKey: topology.kubernetes.io/zone
+    whenUnsatisfiable: ScheduleAnyway
+    labelSelector:
+      matchLabels:
+        app.kubernetes.io/name: orders
+        app.kubernetes.io/instance: orders
+        # 내장 RabbitMQ 파드도 name/instance가 orders라서 component로 구분한다
+        app.kubernetes.io/component: service
+    matchLabelKeys:
+      - pod-template-hash
+
+app:
+  persistence:
+    provider: postgres
+    # endpoint(host:5432)는 annotation orders_db_endpoint에서 주입
+    database: orders
+    secret:
+      # ESO가 만든 Secret orders/orders-db를 envFrom으로 읽는다 (ADR-007)
+      create: false
+      name: orders-db
+  messaging:
+    provider: rabbitmq
+    # rabbitmq.create=true면 차트가 addresses를 orders-rabbitmq:5672로 직접 채운다
+    rabbitmq:
+      secret:
+        # 차트가 빈 Secret orders-rabbitmq를 만든다 (username/password 미지정 → 이미지 기본 guest 계정).
+        # 클러스터 안 ClusterIP로만 열리는 실습용 브로커라서 Secrets Manager에 두지 않는다 (ADR-014)
+        create: true
+        name: orders-rabbitmq
+
+# 차트 내장 RabbitMQ (StatefulSet replicas 1)
+rabbitmq:
+  create: true
+  image:
+    # 차트 기본은 떠다니는 태그 3-management. 같은 이미지(인덱스 digest 동일, 2026-12-23 확인)를 정확한 태그로 고정한다
+    tag: "3.13.7-management"
+  # 영속 볼륨을 쓰지 않는다(emptyDir): EBS PV는 AZ에 묶여 노드 교체 때 같은 AZ에만 다시 뜰 수 있다.
+  # 대신 파드가 재시작되면 큐에 남은 메시지는 사라진다 (Phase 2 메모, 작업 일지 참고)
+  persistentVolume:
+    enabled: false

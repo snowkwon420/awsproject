@@ -1,0 +1,27 @@
+# Secrets Manager retail/catalog-db {"username","password"} → Secret catalog/catalog-db (ADR-007, 계약 §3)
+# 키 이름은 catalog 차트가 envFrom으로 읽는 환경 변수 이름이다 (chart templates/secret.yaml 기준)
+# retail ApplicationSet의 catalog Application이 include 'catalog-*.yaml'로 함께 배포한다
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: catalog-db
+  annotations:
+    # 같은 Application 안에서 Deployment(wave 0)보다 먼저 만들고 Ready가 될 때까지 기다린다
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: aws-secrets-manager
+  target:
+    name: catalog-db
+    creationPolicy: Owner
+  data:
+    - secretKey: RETAIL_CATALOG_PERSISTENCE_USER
+      remoteRef:
+        key: retail/catalog-db
+        property: username
+    - secretKey: RETAIL_CATALOG_PERSISTENCE_PASSWORD
+      remoteRef:
+        key: retail/catalog-db
+        property: password

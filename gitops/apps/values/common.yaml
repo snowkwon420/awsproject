@@ -1,0 +1,12 @@
+# 서비스 5개에 공통으로 적용하는 값 (설계 §6). 키는 upstream 차트 1.6.3의 values.yaml 기준
+# 서비스별 값은 <svc>.yaml이 덮어쓴다. 재구축마다 바뀌는 값은 여기에 쓰지 않는다 (retail-appset.yaml에서 주입)
+
+# 노드 1대(Spot 회수, drain)가 빠져도 파드 1개는 남게
+replicaCount: 2
+
+podDisruptionBudget:
+  enabled: true
+  maxUnavailable: 1
+  # 차트 기본값이 minAvailable: 2라서 지우지 않으면 PDB에 두 필드가 함께 렌더링되고 API가 거부한다.
+  # 지워지지 않더라도 replicas 2에 minAvailable 2면 drain이 막힌다 → null로 키를 지운다
+  minAvailable: null

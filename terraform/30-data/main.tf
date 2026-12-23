@@ -1,11 +1,23 @@
-# 설계: docs/01-phase1-architecture.md §7, §9
-# TODO(Phase 1)
-# - SG: mysql(3306) / postgres(5432) / valkey(6379) / mq(5671) ← 20-eks node_security_group_id
-# - RDS MySQL 8.x   catalog  db.t4g.micro, multi_az = var.multi_az, skip_final_snapshot
-# - RDS PostgreSQL  orders   db.t4g.micro
-# - DynamoDB retail-carts  PAY_PER_REQUEST, hash_key id, GSI idx_global_customerId(customerId)
-# - ElastiCache Valkey cache.t4g.micro x1, transit_encryption 끔
-# - Amazon MQ RabbitMQ mq.t3.micro SINGLE_INSTANCE
-# - random_password → Secrets Manager retail/catalog-db, retail/orders-db, retail/orders-mq
-#   (recovery_window_in_days = 0)
-# - IAM 정책: carts → DynamoDB 테이블/인덱스 (20-eks의 Pod Identity 역할에 연결)
+# 설계: docs/01-phase1-architecture.md §7, §9 / 이름·outputs: docs/04-interface-contract.md
+# 파일 구성: security_groups.tf, rds.tf, dynamodb.tf, elasticache.tf, secrets.tf
+# RabbitMQ는 Amazon MQ 대신 클러스터 안에서 orders 차트로 띄우므로 이 레이어에는 없다 (ADR-014)
+locals {
+  network = data.terraform_remote_state.network.outputs
+  eks     = data.terraform_remote_state.eks.outputs
+
+  # 데이터 SG마다 열 포트. 출발지는 모두 EKS 노드 SG 하나다 (ADR-006)
+  data_ports = {
+    mysql    = 3306
+    postgres = 5432
+    valkey   = 6379
+  }
+
+  # 앱이 쓰는 계정 이름. upstream 차트 values의 기본 username과 맞춘다
+  catalog_db_username = "catalog"
+  orders_db_username  = "orders"
+
+  # 비밀번호에 넣어도 되는 특수문자. RDS 제약에 더해 URL·셸·JDBC에서 문제를 일으키는 문자도 뺐다
+  #   RDS MySQL/PostgreSQL: / ' " @ 공백 금지
+  #   추가로 뺀 것        : % (URL 인코딩), $ ` \ (셸 확장/이스케이프), & ; (URL 쿼리 구분자)
+  password_special_chars = "!#*()-_+[]{}<>?"
+}

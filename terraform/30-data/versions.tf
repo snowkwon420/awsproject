@@ -9,6 +9,11 @@ terraform {
       source  = "hashicorp/aws"
       version = "~> 6.0"
     }
+    # DB 비밀번호 생성용. 값은 state와 Secrets Manager에만 남고 Git에는 들어가지 않는다
+    random = {
+      source  = "hashicorp/random"
+      version = "~> 3.9"
+    }
   }
 }
 

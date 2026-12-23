@@ -109,6 +109,48 @@ updated: 2026-12-19
 ### Q17. CI에서 AWS 자격 증명은 어떻게 처리하나요?
 - GitHub OIDC: GitHub가 발급한 토큰으로 AWS 역할을 맡아 임시 자격 증명을 받습니다. 저장소에 장기 키가 없습니다. 신뢰 정책의 `sub` 조건으로 특정 레포만 허용합니다 (bootstrap에서 생성 예정).
 
+## G. Phase 0: 계정, 자격 증명, bootstrap (실제로 한 것)
+
+> 2026-12-23 추가. 여기 답은 **실제로 한 일**이다. 자세한 개념은 [Phase 0 학습 가이드](phase0-study-guide.md), 연습은 [Phase 0 퀴즈](phase0-quiz.md).
+> Q5의 꼬리 질문 "bootstrap local state를 잃어버리면?"은 아래 Q20으로 답이 생겼다 (ADR-013).
+
+### Q18. 팀원과 AWS 계정을 어떻게 나눠 썼나요?
+- Organizations로 관리 계정(결제·조직 전용, root + MFA)과 멤버 계정 `awsproject-dev`(리소스 전용)를 나눴습니다. 사람마다 IAM Identity Center 사용자를 만들고 그룹 → 권한 세트(8시간) → 멤버 계정으로 할당했습니다 → [ADR-012](../02-decision-log.md#adr-012)
+- 결과: 영구 액세스 키가 없고, `get-caller-identity`가 `assumed-role/AWSReservedSSO_.../snowkwon`처럼 사람 이름으로 나옵니다.
+- 대안: IAM 사용자 + 키(영구 키 유출 위험), 단일 계정(관리 계정이 사고 범위), 사람마다 계정(비용 2배).
+- 다시 한다면: AdministratorAccess가 넓습니다. 작업별 최소 권한 세트와 Terraform 전용 역할로 나누겠습니다.
+- 꼬리: "Organizations의 Root가 root 사용자인가요?" → 아닙니다. 조직 트리 최상위 폴더 이름입니다.
+
+### Q19. 막혔던 문제 하나를 설명해 주세요. (문제 해결 과정)
+- Identity Center가 "Complete your account setup" 페이지만 보여 주며 2일간 열리지 않았습니다 → [TS-001](../troubleshooting/TS-001-free-plan-blocks-identity-center.md)
+- 가설 9개를 표로 남기며 하나씩 지웠습니다. 무료 플랜 업그레이드 경로를 오래 찾았고, 다른 계정을 관리 계정으로 쓰는 우회도 시도했습니다. 원인은 **계정 등록 절차 미완료**였습니다.
+- 교훈: 에러 문장에 원인 후보가 둘(등록 미완료 / 무료 플랜) 있었는데 하나에만 매달렸습니다. 이제는 에러가 주는 후보를 체크리스트로 만들어 먼저 지웁니다.
+- 작은 사례 하나 더: `terraform plan`의 `no EC2 IMDS role found`는 EC2 문제가 아니라 자격 증명 탐색 순서의 끝까지 갔다는 뜻이었습니다. 원인은 `AWS_PROFILE`이 없는 터미널이었고, Makefile에 `AWS_PROFILE ?= awsproject`를 둬서 재발을 막았습니다 → [TS-002](../troubleshooting/TS-002-terraform-no-credentials-imds.md)
+
+### Q20. state 버킷 자체의 state는 어디 있나요?
+- 같은 버킷의 `bootstrap/terraform.tfstate`입니다. 처음엔 버킷이 없으니 local state로 apply하고, `terraform init -migrate-state`로 옮긴 뒤 `plan`이 `No changes.`인 것으로 검증했습니다 → [ADR-013](../02-decision-log.md#adr-013)
+- 왜: local state는 한 사람 노트북에만 있어 2인 협업에 맞지 않고, 잃으면 리소스 20개를 하나씩 import해야 합니다. local 유지 + 백업, import 복구 안과 비교했습니다.
+- 위험과 대응: 버킷이 자기 state를 담으니 지우면 안 됩니다 → `prevent_destroy`. 옮길 때 `-reconfigure`를 쓰면 기존 state를 무시해 20개를 새로 만들려 합니다.
+- 모르는 것: 옮긴 state의 lineage가 바뀌고 serial이 1부터 시작한 이유는 아직 확인하지 않았습니다. 결과(`No changes`)는 같았습니다.
+
+### Q21. state 버킷은 어떻게 보호했나요?
+- versioning(복구), SSE-S3(저장 시 암호화), public access block 4종(공개 실수 차단), `aws:SecureTransport` Deny(전송 중 암호화), BucketOwnerEnforced(ACL 끔), 이전 버전 lifecycle(비용), `prevent_destroy` → `terraform/bootstrap/state_bucket.tf`
+- 왜 KMS가 아니라 SSE-S3인가: KMS 키는 월 $1 + 요청 비용이 붙고, 학습 프로젝트에서 키 정책까지 다룰 이점이 적다고 판단했습니다.
+- 잠금: `use_lockfile = true`(S3 조건부 쓰기). DynamoDB 락 테이블은 만들지 않았습니다.
+
+### Q22. ECR 태그를 왜 IMMUTABLE로 했나요?
+- GitOps는 Git에 적힌 이미지 태그로 배포합니다. 같은 태그를 다른 이미지로 덮어쓸 수 있으면 Git과 실제가 어긋나고 롤백도 믿을 수 없습니다. 대신 `latest`는 쓰지 않고 커밋 SHA 태그를 씁니다 (Phase 3).
+- 함께: `scan_on_push`, 최근 10개 유지 lifecycle, `force_delete = false`.
+
+### Q23. GitHub OIDC 신뢰 정책에서 가장 중요한 조건은?
+- `sub`입니다. `aud = sts.amazonaws.com`은 모든 GitHub 워크플로 토큰에 같아서, `sub`가 없으면 GitHub의 아무 레포나 역할을 맡습니다.
+- `repo:<repo>:*`로 하라는 지시를 받았지만 아무 브랜치나 맡을 수 있어 `ref:refs/heads/main`으로 좁혔고, 변수 validation으로 `*`를 막았습니다. Environment를 쓰면 sub 형식이 `environment:<name>`으로 바뀌는 것도 고려해 변수를 레포 × 컨텍스트 조합으로 만들었습니다.
+- 아직 실제 워크플로로 써 보지 않았습니다 (Phase 3). `<Phase 3 결과 기입>`
+
+### Q24. AI 에이전트가 코드를 썼다면 apply는 누가 했나요?
+- 제가 직접 했습니다. `plan -out=tfplan`으로 계획을 저장하고 검토한 뒤 `apply tfplan`으로 그대로 적용했습니다(20개 생성). 에이전트는 `apply/destroy/push`가 권한 설정으로 막혀 있습니다 → [ADR-010](../02-decision-log.md#adr-010)
+- 첫 plan에서 자격 증명 에러(TS-002)를 직접 만나 해결했고, state 이전도 직접 했습니다.
+
 ## 답변 연습 방법
 1. 질문 하나당 30초 버전과 2분 버전을 준비한다
 2. 숫자는 문서에서 확인한 것만 말한다 ($0.10 → $0.60/h, NAT 월 약 $45, 시간당 약 $0.35)

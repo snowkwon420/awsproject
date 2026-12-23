@@ -23,7 +23,7 @@ updated: 2026-12-19
 ### 1) 레이어와 state 위치
 | 레이어 | state 위치 |
 |---|---|
-| bootstrap | **local** (`terraform/bootstrap/terraform.tfstate`, gitignore) — state 버킷 자체를 만드는 레이어라서 |
+| bootstrap | 처음에는 **local**로 만들고(state 버킷 자체를 만드는 레이어라서), 첫 apply 뒤 `-migrate-state`로 S3 `bootstrap/terraform.tfstate`로 옮겼다 ([ADR-013](../02-decision-log.md)) |
 | 10-network ~ 40-platform | `s3://awsproject-tfstate-<account_id>/<layer>/terraform.tfstate` |
 
 ### 2) `terraform_remote_state`

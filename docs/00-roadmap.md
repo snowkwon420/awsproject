@@ -36,7 +36,7 @@ updated: 2026-12-23
 ## Phase 1. 구축해서 띄우기 → [01-phase1-architecture](01-phase1-architecture.md)
 - [x] 10-network / 20-eks / 30-data / 40-platform
 - [x] ArgoCD로 플랫폼 컴포넌트와 앱 배포
-- [x] **완료 기준**: ALB 주소로 접속해 주문 완료 ✅ (2026-12-24). `make down && make up`으로 다시 만들어도 30분 안에 동작 ✅ 약 28분, 리소스 생성 시각 기준 ([작업 일지](worklog/2026-12-24-phase1-rebuild.md))
+- [x] **완료 기준**: ALB 주소로 접속해 주문 완료 ✅ (2026-12-24). `make down && make up`으로 다시 만들어도 30분 안에 동작 ✅ **28분 23초** (`make up-timed`, SQS 전환 후) ([작업 일지](worklog/2026-12-24-phase1-rebuild.md))
 
 ## Phase 2. 무중단 클러스터 패치
 - [ ] 앱 준비: replicas 2 이상, PDB, probe, preStop, topologySpread, ALB deregistration delay

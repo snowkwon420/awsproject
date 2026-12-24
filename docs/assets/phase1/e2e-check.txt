@@ -27,3 +27,17 @@ ALB 생성        06:46:34Z, ui 파드 Ready 06:46:40Z / 06:46:51Z
 ApplicationSet 에러 없음, 수동 refresh 없이 Application 11개 Synced/Healthy
 주문: cb5932bd-c929-46a6-9931-e5dc3d933665 (07:05:14), orders-orders-queue messages=1
 관찰: ebs-csi-controller 사이드카 4개가 클러스터 기동 중(06:33:59) 1회씩 재시작, 이후 정상
+
+# 2026-12-24 SQS 전환(ADR-015) 후 재구축 + E2E
+$ make up-timed
+총 소요: 28분 23초                      # make up 시작 → Application 11개 Healthy + ALB 200 (사람 개입 없음)
+
+orders 로그: SqsMessagingConfig : Creating SQS messaging provider
+orders-config: MESSAGING_PROVIDER=sqs, SQS_TOPIC=retail-orders-events, AWS_REGION=ap-northeast-2
+RabbitMQ 리소스: 0, orders 재시작: 0, orders 로그 exception/error: 0
+
+브라우저 주문 → orders DB: 500b08f2-5165-4444-abd3-14d09dfc57c0
+$ aws sqs get-queue-attributes ... ApproximateNumberOfMessages ApproximateNumberOfMessagesDelayed
+1  0
+$ aws sqs receive-message --visibility-timeout 0   # 지우지 않고 내용만 확인
+{"order": {"id": "500b08f2-5165-4444-abd3-14d09dfc57c0", "orderItems": [{"productId": "a1258cd2-...", "quantity": 1, ...}]}}

@@ -53,7 +53,9 @@ date: 2026-12-24
 - **병합 순서 주의**: gitops는 `main`을 따라간다. 클러스터가 떠 있을 때는 20 → 30 → 40 apply로 annotation을 먼저 만든 뒤 병합해야 한다. 아니면 `missingkey=error`로 ApplicationSet 전체 갱신이 멈춘다 (지금은 클러스터가 내려가 있어 안전)
 - 참고: 같은 이름의 SQS 큐는 삭제 후 60초 안에 다시 만들 수 없다 (`QueueDeletedRecently`)
 
-## ⏭ 다음 할 일 (apply 후 확인)
-- [ ] orders 로그에 `Creating SQS messaging provider`, 자격 증명/리전 에러 없음
-- [ ] 주문 후 `aws sqs get-queue-attributes --attribute-names ApproximateNumberOfMessages(Delayed)`로 메시지 확인 (10초 지연이라 처음엔 Delayed에 잡힘)
-- [ ] orders 파드가 RabbitMQ 없이 재시작 0으로 뜨는지
+## ✅ apply 후 확인 (2026-12-24, `make up-timed` 28분 23초)
+- [x] orders 로그 `Creating SQS messaging provider`, 리전/자격 증명 에러 0
+- [x] 주문 `500b08f2-...` → SQS `ApproximateNumberOfMessages` 1, 메시지 본문의 주문 ID가 DB와 같음
+- [x] orders 재시작 0, RabbitMQ 리소스 0
+
+→ ADR-015 구현 완료. 증빙: [e2e-check.txt](../assets/phase1/e2e-check.txt)

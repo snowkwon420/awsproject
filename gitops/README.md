@@ -27,7 +27,7 @@ ArgoCD가 동기화하는 디렉터리. Terraform(40-platform)은 ArgoCD, cluste
 
 Terraform이 만드는 값(엔드포인트, VPC ID 등)은 ArgoCD cluster secret `in-cluster`의 annotation으로 받는다 (ADR-011, `docs/04-interface-contract.md` §4). values 파일에 직접 적지 않는다. ApplicationSet은 모두 `goTemplate: true` + `missingkey=error`.
 
-공통 values 기준: replicaCount 2, PDB maxUnavailable 1 (차트 기본 `minAvailable: 2`는 null로 지움), zone topologySpread, CPU/메모리 requests, DB 비밀번호는 `secret.create: false` + ESO. RabbitMQ는 orders 차트 내장(ADR-014).
+공통 values 기준: replicaCount 2, PDB maxUnavailable 1 (차트 기본 `minAvailable: 2`는 null로 지움), zone topologySpread, CPU/메모리 requests, DB 비밀번호는 `secret.create: false` + ESO. orders 메시징은 SQS(ADR-015): 차트 ConfigMap 대신 service-extras가 orders-config를 만든다.
 
 ## 삭제 순서 (`make down`)
 

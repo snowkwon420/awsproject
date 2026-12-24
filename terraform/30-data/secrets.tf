@@ -1,5 +1,5 @@
 # DB 계정 2개의 비밀번호와 Secrets Manager 시크릿 (ADR-007)
-# ESO가 retail/* 시크릿을 읽어 K8s Secret(catalog-db, orders-db)으로 만든다. RabbitMQ 계정은 orders 차트가 관리한다 (ADR-014)
+# ESO가 retail/* 시크릿을 읽어 K8s Secret(catalog-db, orders-db)으로 만든다. orders 메시징(SQS)은 비밀번호 없이 Pod Identity로 인증한다 (ADR-015)
 locals {
   credentials = {
     catalog_db = { name = "${var.project}/catalog-db", username = local.catalog_db_username }

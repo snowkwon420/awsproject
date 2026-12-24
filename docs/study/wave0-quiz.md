@@ -123,7 +123,7 @@ AWS Load Balancer Controller를 Terraform `helm_release`로 설치하지 않고 
 - 근거: [ADR-004](../02-decision-log.md#adr-004), [03-cost-guardrails](../03-cost-guardrails.md) §4
 </details>
 
-### Q10. GitOps Bridge
+### Q10. GitOps Bridge (ADR-014/015 이전 설계 기준 문제. 지금은 MQ 대신 SQS 큐 이름 `orders_queue_name`이 같은 경로로 간다)
 Amazon MQ 엔드포인트는 재구축 때마다 바뀐다. 이 값이 orders 차트의 `rabbitmq.addresses`까지 가는 경로를 순서대로 말하라.
 
 <details>

@@ -58,8 +58,9 @@ resource "kubernetes_secret_v1" "in_cluster" {
         orders_db_endpoint      = local.data.orders_db_endpoint
         carts_table_name        = local.data.carts_table_name
         checkout_redis_endpoint = local.data.checkout_redis_endpoint
+        orders_queue_name       = local.data.orders_queue_name
       },
-      # 선택 키: 값이 있을 때만 넣는다. ApplicationSet은 hasKey로 있는지 보고 ui Ingress에 붙인다
+      # 선택 키: 값이 있을 때만 넣는다. ApplicationSet은 index + with로 읽어 ui Ingress에 붙인다 (TS-005)
       length(var.ui_inbound_cidrs) > 0 ? { ui_inbound_cidrs = join(",", var.ui_inbound_cidrs) } : {}
     )
   }

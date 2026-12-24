@@ -20,6 +20,11 @@ output "checkout_redis_endpoint" {
   value       = "${aws_elasticache_replication_group.checkout.primary_endpoint_address}:${aws_elasticache_replication_group.checkout.port}"
 }
 
+output "orders_queue_name" {
+  description = "orders 주문 이벤트 SQS 큐 이름 (ADR-015)"
+  value       = aws_sqs_queue.orders_events.name
+}
+
 output "secret_names" {
   description = "Secrets Manager 시크릿 이름 (ESO ExternalSecret이 참조)"
   value       = { for k, s in aws_secretsmanager_secret.this : k => s.name }

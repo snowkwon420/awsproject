@@ -16,6 +16,12 @@ locals {
       namespace       = "carts"
       service_account = "carts"
     }
+    # orders → SQS 주문 이벤트 큐 (ADR-015). carts와 같이 역할만 만들고 큐를 만드는 30-data가 정책을 붙인다 (계약 orders_role_name)
+    orders = {
+      name            = "${var.project}-orders"
+      namespace       = "orders"
+      service_account = "orders"
+    }
     # AWS Load Balancer Controller → ALB/TargetGroup 관리. 모듈에 내장된 공식 LBC 정책을 쓴다
     lbc = {
       name                            = "${var.project}-lbc"

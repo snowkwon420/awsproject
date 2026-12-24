@@ -19,7 +19,7 @@ updated: 2026-12-23
 | 포함 | 제외 (나중 단계 또는 비용 때문에 제외) |
 |---|---|
 | VPC, EKS, Managed Node Group | 멀티 리전, DR |
-| RDS MySQL/PostgreSQL, DynamoDB, ElastiCache, RabbitMQ(클러스터 안, ADR-014) | OpenSearch(catalog 검색), Bedrock 챗봇(UI chat) |
+| RDS MySQL/PostgreSQL, DynamoDB, ElastiCache, SQS (ADR-015) | OpenSearch(catalog 검색), Bedrock 챗봇(UI chat) |
 | ALB Ingress, Pod Identity, External Secrets | 커스텀 도메인, HTTPS (Phase 3 이후 선택) |
 | ArgoCD 부트스트랩, Prometheus/Grafana | Security Groups for Pods, 서비스 메시 |
 
@@ -36,7 +36,6 @@ flowchart LR
       argocd[ArgoCD] -.sync.-> ui
       eso[External Secrets]
       prom[Prometheus/Grafana]
-      mq[[RabbitMQ 파드<br/>orders 차트]]
     end
     subgraph DATA["database subnet"]
       mysql[(RDS MySQL<br/>catalog)]
@@ -44,7 +43,8 @@ flowchart LR
       valkey[(ElastiCache Valkey<br/>checkout)]
     end
     catalog --> mysql
-    orders --> pg & mq
+    orders --> pg
+  orders -->|NAT 경유| sqs[[SQS<br/>retail-orders-events]]
     checkout --> valkey
     nat[NAT GW x1] 
   end
@@ -65,7 +65,7 @@ retail-store-sample-app의 서비스별 Helm 차트(`src/<svc>/chart`)를 그대
 > checkout도 orders를 호출한다 (`app.endpoints.orders`).
 | catalog | Go | `mysql` | RDS MySQL (8.4) | `endpoint: host:3306`, `secret.username/password` |
 | carts | Java | `dynamodb` | DynamoDB | `dynamodb.tableName` (+ IAM 권한) |
-| orders | Java | `postgres` / messaging `rabbitmq` | RDS PostgreSQL, RabbitMQ(클러스터 안) | `endpoint`, `database`, `rabbitmq.addresses: ["amqps://...:5671"]` |
+| orders | Java | `postgres` / messaging `sqs` | RDS PostgreSQL, Amazon SQS (ADR-015) | `endpoint`, `database`, 큐 이름 `RETAIL_ORDERS_MESSAGING_SQS_TOPIC` (차트에 키 없음 → service-extras ConfigMap) |
 | checkout | Node | `redis` | ElastiCache | `redis.endpoint: host:6379` (TLS 사용 안 함) |
 
 확인 사항:
@@ -137,7 +137,7 @@ retail-store-sample-app의 서비스별 Helm 차트(`src/<svc>/chart`)를 그대
 | orders | RDS PostgreSQL 16.x | `db.t4g.micro`, Single-AZ, gp3 20GiB | |
 | carts | DynamoDB `retail-carts` | On-Demand | PK `id`(S), GSI `idx_global_customerId`(`customerId`) |
 | checkout | ElastiCache **Valkey** | `cache.t4g.micro` 노드 1개 | Redis OSS보다 저렴, 프로토콜 호환. TLS 사용 안 함 |
-| orders | ~~Amazon MQ RabbitMQ~~ → **클러스터 안 RabbitMQ** | orders 차트 `rabbitmq.create: true` | 서울에서 `mq.t3.micro`(RabbitMQ) 주문 불가, 최소 `mq.m7g.medium` → ADR-014 |
+| orders | ~~Amazon MQ~~ → ~~클러스터 안 RabbitMQ (ADR-014)~~ → **Amazon SQS Standard** `retail-orders-events` | SSE-SQS, 기본 보관 4일 | orders 앱의 `sqs` provider. 관리형·비용 $0·Phase 2 측정 보호 → ADR-015 |
 
 공통 설정: `deletion_protection = false`, `skip_final_snapshot = true`, 백업 보존 1일. 자주 만들고 지우는 실습 환경이기 때문이다. `var.multi_az` 변수 하나로 Multi-AZ로 전환할 수 있게 만든다.
 
@@ -147,6 +147,7 @@ retail-store-sample-app의 서비스별 Helm 차트(`src/<svc>/chart`)를 그대
 | 네임스페이스/SA | 역할 | 권한 |
 |---|---|---|
 | carts/carts | `retail-carts` | DynamoDB `retail-carts` 테이블과 인덱스에 CRUD (`dynamodb:*` 대신 필요한 액션만) |
+| orders/orders | `retail-orders` | SQS `retail-orders-events`에 `SendMessage`, `GetQueueUrl`만 (ADR-015) |
 | kube-system/aws-load-balancer-controller | `retail-lbc` | AWS 공식 LBC 정책 |
 | external-secrets/external-secrets | `retail-eso` | `secretsmanager:GetSecretValue`, `DescribeSecret` (`retail/*` 경로만) |
 | kube-system/ebs-csi-controller-sa | `retail-ebs-csi` | `AmazonEBSCSIDriverPolicy` |
@@ -245,4 +246,5 @@ gitops/
 | `make down` 시 ArgoCD가 앱을 다시 만듦 | 루트 앱이나 ApplicationSet이 남아 있으면 지운 Application이 다시 생겨 ALB가 정리되지 않을 수 있다. platform-gitops가 finalizer와 삭제 순서를 정하고 Makefile에 반영한다 |
 | 20-eks를 교체(replace)하면 carts 역할의 인라인 DynamoDB 정책(30-data 소유)이 사라짐 | 20-eks를 다시 만든 뒤에는 30-data도 다시 apply한다 |
 | carts는 리전을 IMDS에서 찾지 못함 (Pod Identity는 AWS_REGION을 주입하지 않고, 노드 IMDS hop limit 1) | hop limit은 그대로 두고 carts ConfigMap으로 `AWS_REGION` 주입 (Wave 1 리뷰 B1) |
-| 클러스터 안 RabbitMQ가 노드 교체·Spot 회수 때 재시작됨 (ADR-014) | Phase 2에서 RabbitMQ 재시작 시점을 따로 기록해 k6 결과와 구분한다. 필요하면 PDB, 전용 노드 배치, 영속 볼륨을 검토한다 |
+| ~~클러스터 안 RabbitMQ 재시작 (ADR-014)~~ | ADR-015로 SQS 전환해 해소 |
+| orders가 주문 요청 안에서 SQS로 동기 전송 | SQS 장애 시 주문 API가 영향받는다. 관리형이라 클러스터 이벤트와는 무관하다. 소비자를 붙일 때는 at-least-once(중복)를 고려한다 |

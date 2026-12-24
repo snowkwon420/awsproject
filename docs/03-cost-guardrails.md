@@ -27,7 +27,7 @@ updated: 2026-12-18
 | VPC 엔드포인트 | S3, DynamoDB Gateway(무료) | Interface 엔드포인트 |
 | RDS ×2 | db.t4g.micro Single-AZ | Aurora (최소 사양이 medium) |
 | 캐시 | ElastiCache Valkey t4g.micro 1대 | Redis OSS, 복제본 |
-| MQ | 클러스터 안 RabbitMQ (추가 비용 $0, ADR-014) | Amazon MQ mq.m7g.medium (서울 최소, 상시 월 ~$123) |
+| MQ | SQS Standard ($0.40 / 100만 요청, ADR-015) | Amazon MQ mq.m7g.medium (서울 최소, 상시 월 ~$123) |
 | 검색 | 사용 안 함 | OpenSearch |
 | LB | ALB 1개 공유 | 서비스마다 LB |
 | 모니터링 | 클러스터 안 Prometheus | Container Insights, AMP |
@@ -44,7 +44,7 @@ updated: 2026-12-18
 | ALB (+ 3개 AZ public IPv4 약 $0.015/h 포함) | ~$0.045 | ~$32 |
 | RDS ×2 | ~$0.05 | ~$40 |
 | ElastiCache | ~$0.02 | ~$15 |
-| RabbitMQ (클러스터 안) | $0 | $0 |
+| SQS | ~$0 | ~$0 |
 | 기타 (EBS, Secrets Manager, CloudWatch) | — | ~$10 |
 | **합계** | **약 $0.35** | **약 $260** |
 

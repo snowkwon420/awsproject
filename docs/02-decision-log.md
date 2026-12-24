@@ -28,7 +28,8 @@ updated: 2026-12-23
 | ADR-011 | Terraform → gitops 값 전달은 ArgoCD cluster secret annotation (GitOps Bridge) | 채택 | 2026-12-19 |
 | ADR-012 | 2인 협업 계정 구조: Organizations 멤버 계정 + IAM Identity Center | 채택 | 2026-12-23 |
 | ADR-013 | bootstrap state도 S3 state 버킷에 둔다 | 채택 | 2026-12-23 |
-| ADR-014 | RabbitMQ는 Amazon MQ 대신 클러스터 안에서 운영 | 채택 | 2026-12-23 |
+| ADR-014 | RabbitMQ는 Amazon MQ 대신 클러스터 안에서 운영 | 대체됨 (ADR-015) | 2026-12-23 |
+| ADR-015 | orders 메시징은 Amazon SQS Standard | 채택 | 2026-12-24 |
 
 ---
 
@@ -120,8 +121,28 @@ updated: 2026-12-23
 - 결과: versioning, 암호화, `use_lockfile`을 다른 레이어와 똑같이 받는다. 버킷이 자기 state를 담는 구조라 버킷을 지우면 안 되며, `prevent_destroy`로 막는다.
 
 ## ADR-014
-**RabbitMQ는 Amazon MQ 대신 클러스터 안에서 운영**
+**RabbitMQ는 Amazon MQ 대신 클러스터 안에서 운영** — ⚠ 대체됨: [ADR-015](#adr-015)
 - 배경: Wave 1에서 서울 리전 주문 가능 옵션을 조회해 보니(`aws mq describe-broker-instance-options`), RabbitMQ 엔진은 더 이상 `mq.t3.micro`를 지원하지 않고 가장 작은 타입이 `mq.m7g.medium`이었다. 상시 기준 월 ~$25 → ~$123, 작업 시간(월 80h) 기준 +$11로 늘어난다. (원문: worklog `2026-12-23-infra-data-data-layer`, [TS-003](troubleshooting/TS-003-mq-t3-micro-rabbitmq-unavailable.md))
 - 결정: orders 차트의 내장 RabbitMQ(`rabbitmq.create: true`)를 클러스터 안 파드로 띄운다. 30-data에서 Amazon MQ, MQ 보안 그룹, `retail/orders-mq` 시크릿, `orders_mq_endpoint` output을 뺀다.
 - 대안: A) `mq.m7g.medium`(관리형 유지, 비용 증가), C) in-memory 메시징(비용 0이지만 주문 이벤트 흐름이 빠짐), D) ActiveMQ `mq.t3.micro`(orders 앱이 지원하지 않음).
 - 결과: 추가 비용 $0. 대신 RabbitMQ 운영(재시작, 데이터 유실 가능성)을 우리가 책임진다. **Phase 2에서 노드 교체나 Spot 회수로 RabbitMQ 파드가 재시작되면 k6 결과에 섞일 수 있으므로**, 재시작 시점을 기록해 업그레이드 영향과 구분한다. 관리형 vs 자체 운영의 트레이드오프는 면접 포인트로 정리한다.
+
+## ADR-015
+**orders 메시징은 Amazon SQS Standard** (ADR-014 대체)
+- 배경: Phase 1 재구축 후 메시징을 다시 검토했다. 코드 확인 결과(upstream `src/orders`, 차트 1.6.3):
+  - orders는 `in-memory`, `rabbitmq`, **`sqs`** provider를 지원한다 (`SqsMessagingProvider`, Spring Cloud AWS 3.3.0). ADR-014 때는 같은 프로토콜(RabbitMQ) 안에서만 대안을 찾아 이 선택지를 놓쳤다.
+  - 주문 이벤트는 `@TransactionalEventListener`에서 **요청 스레드 안에서 동기로** 보낸다 → 브로커 가용성이 곧 주문 API 가용성이다.
+  - 클러스터 안 RabbitMQ는 큐가 non-durable(`new Queue(..., false)`)이고 emptyDir, 파드 1개, PDB 없음이라 노드 교체 때 반드시 재시작된다 → **Phase 2 목표(업그레이드 중 5xx 0건)를 직접 위협**하고, 재시작 시 메시지가 사라진다.
+- 결정: 30-data에 SQS Standard 큐 `retail-orders-events`(SSE-SQS)를 만들고, 20-eks에 orders Pod Identity 역할(`retail-orders`, `orders/orders`)을 추가한다. 권한은 30-data가 붙인다: 그 큐에 `sqs:SendMessage`, `sqs:GetQueueUrl`만. 차트에 SQS 설정 키가 없어 orders ConfigMap을 service-extras가 만든다(`AWS_REGION`, provider=sqs, 큐 이름, DB 엔드포인트). 차트 내장 RabbitMQ는 끈다.
+- 대안:
+  - 클러스터 안 RabbitMQ 유지(ADR-014): 비용 $0이지만 위 가용성·내구성 문제
+  - Amazon MQ `mq.m7g.medium`: 관리형이지만 상시 월 ~$123 (TS-003)
+  - SQS FIFO: 순서·중복 제거를 주지만 **메시지별 지연(`delaySeconds`)을 지원하지 않아** 앱 코드(`delaySeconds(10)`)와 맞지 않는다
+  - SNS → SQS 팬아웃: 앱이 SNS를 지원하지 않아 코드 수정이 필요하다
+  - SQS Interface VPC 엔드포인트: AZ마다 시간 요금 → 메시지가 작아 NAT 경유를 택한다
+- 결과:
+  - 비용: 서울 Standard $0.40 / 100만 요청 → 실습 규모에서 사실상 $0
+  - 관리형 백엔드 원칙(ADR-002)을 회복하고, Phase 2 측정에서 메시징 장애 요인을 뺀다. 메시지는 SQS에 저장된다(기본 보관 4일)
+  - 보안: `guest/guest` 계정 대신 IAM 최소 권한 (orders만 그 큐에 보내기 가능)
+  - 대가: 팬아웃이 필요해지면 앱 수정 또는 구조 변경이 필요하다. Standard는 at-least-once·순서 미보장이라 소비자를 붙일 때 멱등 처리를 해야 한다. AWS 전용이며, 로컬 개발은 앱의 `in-memory`를 쓴다
+  - 교훈: 인프라 대안을 고르기 전에 **앱이 무엇을 지원하는지**부터 확인한다

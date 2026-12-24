@@ -30,8 +30,13 @@ output "carts_role_name" {
   value       = module.pod_identity["carts"].iam_role_name
 }
 
+output "orders_role_name" {
+  description = "orders Pod Identity 역할 이름 (retail-orders). 30-data가 SQS 정책을 붙인다 (ADR-015)"
+  value       = module.pod_identity["orders"].iam_role_name
+}
+
 output "pod_identity_role_arns" {
-  description = "Pod Identity 역할 ARN: carts, lbc, eso, ebs_csi"
+  description = "Pod Identity 역할 ARN: carts, orders, lbc, eso, ebs_csi"
   value = merge(
     { for k, m in module.pod_identity : k => m.iam_role_arn },
     { ebs_csi = module.pod_identity_ebs_csi.iam_role_arn },

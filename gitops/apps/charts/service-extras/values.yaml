@@ -2,3 +2,5 @@
 svc: ""
 awsRegion: ""
 cartsTableName: ""
+ordersQueueName: ""
+ordersDbEndpoint: ""

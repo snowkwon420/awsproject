@@ -54,7 +54,8 @@ flowchart LR
 | `cluster_version` | string | 참고용, Phase 2 |
 | `node_security_group_id` | string | 30-data (데이터 SG 인바운드 출발지) |
 | `carts_role_name` | string (`retail-carts`) | 30-data (DynamoDB 정책 연결) |
-| `pod_identity_role_arns` | map(string): `carts`, `lbc`, `eso`, `ebs_csi` | 참고용 |
+| `orders_role_name` | string (`retail-orders`) | 30-data (SQS 정책 연결, ADR-015) |
+| `pod_identity_role_arns` | map(string): `carts`, `orders`, `lbc`, `eso`, `ebs_csi` | 참고용 |
 
 ### 30-data
 | output | 타입 | 형식 | 쓰는 곳 |
@@ -63,10 +64,11 @@ flowchart LR
 | `orders_db_endpoint` | string | `host:5432` | 40-platform |
 | `carts_table_name` | string | `retail-carts` | 40-platform |
 | `checkout_redis_endpoint` | string | `host:6379` | 40-platform |
+| `orders_queue_name` | string | `retail-orders-events` | 40-platform (ADR-015) |
 | `secret_names` | map(string): `catalog_db`, `orders_db` | `retail/catalog-db` 등 | 참고용 |
 
 > 엔드포인트는 차트 values에 그대로 넣을 수 있는 형식(포트 포함)으로 내보낸다.
-> RabbitMQ는 Amazon MQ가 아니라 **클러스터 안에서 orders 차트로 띄운다** (ADR-014). 그래서 30-data에는 MQ 관련 리소스와 output이 없다.
+> orders 메시징은 **Amazon SQS Standard** (ADR-015, ADR-014 대체). 30-data가 큐와 orders 역할의 SQS 정책을 만든다.
 
 ### 40-platform
 | output | 내용 |
@@ -84,10 +86,11 @@ flowchart LR
 |---|---|---|
 | EKS 클러스터 | `retail-eks` | 20 |
 | 노드 그룹 | `var.node_groups`의 키 (`blue`, `green`) | 20 |
-| IAM 역할 (Pod Identity) | `retail-carts`, `retail-lbc`, `retail-eso`, `retail-ebs-csi` | 20 |
+| IAM 역할 (Pod Identity) | `retail-carts`, `retail-orders`, `retail-lbc`, `retail-eso`, `retail-ebs-csi` | 20 |
 | 보안 그룹 | `retail-mysql`, `retail-postgres`, `retail-valkey` | 30 |
 | RDS 식별자 / DB 이름 | `retail-catalog` / `catalog`, `retail-orders` / `orders` | 30 |
 | DynamoDB | `retail-carts` (PK `id`, GSI `idx_global_customerId`) | 30 |
+| SQS | `retail-orders-events` (Standard, SSE-SQS) | 30 |
 | ElastiCache | `retail-checkout` | 30 |
 | Secrets Manager | `retail/catalog-db`, `retail/orders-db` | 30 |
 | ECR | `retail-store-sample-{ui,catalog,cart,orders,checkout}` (upstream 이미지 이름을 따라 `cart` 단수. 서비스·네임스페이스는 `carts`) | bootstrap |
@@ -100,9 +103,9 @@ Secrets Manager 값은 JSON `{"username": "...", "password": "..."}` 형식으�
 |---|---|
 | 앱 네임스페이스 / ServiceAccount | 서비스 이름과 같게: `ui`, `catalog`, `carts`, `orders`, `checkout` |
 | 플랫폼 네임스페이스 | `argocd`, `external-secrets`, `argo-rollouts`, `monitoring`, LBC는 `kube-system` |
-| Pod Identity 연결 (ns/sa) | `carts/carts`, `kube-system/aws-load-balancer-controller`, `external-secrets/external-secrets`, `kube-system/ebs-csi-controller-sa` |
+| Pod Identity 연결 (ns/sa) | `carts/carts`, `orders/orders`, `kube-system/aws-load-balancer-controller`, `external-secrets/external-secrets`, `kube-system/ebs-csi-controller-sa` |
 | ESO 저장소 | `ClusterSecretStore` `aws-secrets-manager` |
-| ESO가 만드는 Secret | `catalog/catalog-db`, `orders/orders-db` (RabbitMQ 계정은 orders 차트가 클러스터 안에서 관리) |
+| ESO가 만드는 Secret | `catalog/catalog-db`, `orders/orders-db`  |
 | ALB IngressGroup | `retail` |
 
 ## 4. ArgoCD cluster secret (GitOps Bridge)
@@ -118,6 +121,7 @@ Secrets Manager 값은 JSON `{"username": "...", "password": "..."}` 형식으�
 | `catalog_db_endpoint` | 30-data |
 | `orders_db_endpoint` | 30-data |
 | `carts_table_name` | 30-data |
+| `orders_queue_name` | 30-data (ADR-015) |
 | `checkout_redis_endpoint` | 30-data |
 | `ui_inbound_cidrs` | 40-platform `var.ui_inbound_cidrs` (쉼표로 이은 CIDR). **비어 있으면 annotation을 만들지 않는다** → ui ALB는 출발지 제한 없음. 실제 IP는 Git에 넣지 않는다 |
 

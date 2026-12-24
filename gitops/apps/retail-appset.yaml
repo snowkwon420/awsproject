@@ -59,7 +59,7 @@ spec:
           path: gitops/apps/external-secrets
           directory:
             include: "{{ .svc }}-*.yaml"
-        # 3) 차트가 values로 못 만드는 보조 리소스 (carts ConfigMap에 AWS_REGION). carts 외에는 아무것도 렌더링하지 않는다
+        # 3) 차트가 values로 못 만드는 보조 리소스 (carts·orders ConfigMap에 AWS_REGION 등). 그 외 서비스는 아무것도 렌더링하지 않는다
         - repoURL: https://github.com/snowkwon420/awsproject
           targetRevision: main
           path: gitops/apps/charts/service-extras
@@ -69,6 +69,8 @@ spec:
               svc: "{{ .svc }}"
               awsRegion: "{{ .metadata.annotations.aws_region }}"
               cartsTableName: "{{ .metadata.annotations.carts_table_name }}"
+              ordersQueueName: "{{ .metadata.annotations.orders_queue_name }}"
+              ordersDbEndpoint: "{{ .metadata.annotations.orders_db_endpoint }}"
         # 4) upstream 차트. OCI는 repoURL에 oci://를 붙이지 않는다 (ArgoCD Helm OCI 규칙)
         - repoURL: public.ecr.aws/aws-containers
           chart: "retail-store-sample-{{ .chart }}-chart"
@@ -82,7 +84,7 @@ spec:
               - $values/gitops/apps/values/common.yaml
               - $values/gitops/apps/values/{{ .svc }}.yaml
             # GitOps Bridge: 재구축마다 바뀌는 값만 cluster secret annotation에서 넣는다 (ADR-011)
-            # carts 테이블 이름은 차트가 아니라 service-extras의 ConfigMap으로 들어간다.
+            # carts 테이블 이름, orders 큐 이름·DB 엔드포인트는 차트가 아니라 service-extras의 ConfigMap으로 들어간다.
             # ui_inbound_cidrs는 선택 키라 index + with로 읽는다. index는 없는 키에 빈 값을 돌려줘서 missingkey=error에
             # 걸리지 않는다. hasKey는 annotations가 map[string]string이라 타입 에러가 난다 (TS-005)
             values: |
@@ -96,10 +98,6 @@ spec:
               app:
                 persistence:
                   endpoint: {{ .metadata.annotations.catalog_db_endpoint | quote }}
-              {{- else if eq .svc "orders" }}
-              app:
-                persistence:
-                  endpoint: {{ .metadata.annotations.orders_db_endpoint | quote }}
               {{- else if eq .svc "checkout" }}
               app:
                 persistence:

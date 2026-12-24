@@ -1,4 +1,4 @@
-# retail-store-sample-orders-chart 1.6.3 → RDS PostgreSQL + 차트 내장 RabbitMQ (ADR-014)
+# retail-store-sample-orders-chart 1.6.3 → RDS PostgreSQL + Amazon SQS (ADR-015)
 serviceAccount:
   create: true
   name: orders
@@ -18,7 +18,7 @@ topologySpreadConstraints:
       matchLabels:
         app.kubernetes.io/name: orders
         app.kubernetes.io/instance: orders
-        # 내장 RabbitMQ 파드도 name/instance가 orders라서 component로 구분한다
+        # 차트 파드를 component로 구분한다 (내장 RabbitMQ를 켜면 name/instance가 같아진다)
         app.kubernetes.io/component: service
     matchLabelKeys:
       - pod-template-hash
@@ -33,25 +33,19 @@ app:
       create: false
       name: orders-db
   messaging:
-    provider: rabbitmq
-    # rabbitmq.create=true면 차트가 addresses를 orders-rabbitmq:5672로 직접 채운다
+    # SQS Standard (ADR-015). 차트 1.6.3에는 SQS 설정 키가 없어서 ConfigMap을 service-extras가 만든다
+    # provider는 Deployment envFrom 분기에도 쓰인다: rabbitmq가 아니면 RabbitMQ Secret을 참조하지 않는다
+    provider: sqs
+    # 차트 기본값(secret.create=true)이면 쓰지 않는 빈 Secret orders-rabbitmq가 생긴다
     rabbitmq:
       secret:
-        # 차트가 Secret orders-rabbitmq를 만든다. 비워 두면 Secret에 키가 없어 로그인 값이 비고 ACCESS_REFUSED가 날 수 있어서
-        # 공식 rabbitmq 이미지의 기본 계정 guest/guest를 명시한다. 비밀값이 아니다(이미지 기본값, 브로커는 ClusterIP로만 노출).
-        # Secrets Manager/ESO에 두지 않는 이유: ADR-014 (클러스터 안 실습용 브로커)
-        create: true
-        name: orders-rabbitmq
-        username: guest
-        password: guest
+        create: false
 
-# 차트 내장 RabbitMQ (StatefulSet replicas 1)
+# 차트 ConfigMap 대신 service-extras의 orders-config를 쓴다 (AWS_REGION, 큐 이름, DB 엔드포인트)
+configMap:
+  create: false
+  name: orders-config
+
+# 차트 내장 RabbitMQ는 쓰지 않는다 (ADR-014 → ADR-015)
 rabbitmq:
-  create: true
-  image:
-    # 차트 기본은 떠다니는 태그 3-management. 같은 이미지(인덱스 digest 동일, 2026-12-23 확인)를 정확한 태그로 고정한다
-    tag: "3.13.7-management"
-  # 영속 볼륨을 쓰지 않는다(emptyDir): EBS PV는 AZ에 묶여 노드 교체 때 같은 AZ에만 다시 뜰 수 있다.
-  # 대신 파드가 재시작되면 큐에 남은 메시지는 사라진다 (Phase 2 메모, 작업 일지 참고)
-  persistentVolume:
-    enabled: false
+  create: false

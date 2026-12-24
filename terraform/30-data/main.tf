@@ -1,6 +1,6 @@
 # 설계: docs/01-phase1-architecture.md §7, §9 / 이름·outputs: docs/04-interface-contract.md
-# 파일 구성: security_groups.tf, rds.tf, dynamodb.tf, elasticache.tf, secrets.tf
-# RabbitMQ는 Amazon MQ 대신 클러스터 안에서 orders 차트로 띄우므로 이 레이어에는 없다 (ADR-014)
+# 파일 구성: security_groups.tf, rds.tf, dynamodb.tf, elasticache.tf, secrets.tf, sqs.tf
+# orders 메시징은 SQS Standard (ADR-015, ADR-014 대체)
 locals {
   network = data.terraform_remote_state.network.outputs
   eks     = data.terraform_remote_state.eks.outputs

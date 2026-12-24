@@ -1,5 +1,5 @@
 apiVersion: v2
 name: service-extras
-description: upstream 차트가 values로 만들 수 없는 서비스별 보조 리소스 (지금은 carts ConfigMap만)
+description: upstream 차트가 values로 만들 수 없는 서비스별 보조 리소스 (carts, orders ConfigMap)
 type: application
-version: 0.1.0
+version: 0.2.0

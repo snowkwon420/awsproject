@@ -1,0 +1,53 @@
+---
+title: "2026-12-24-sqs-orders"
+type: worklog
+phase: 1
+author: snowkwon
+tags:
+  - worklog
+  - sqs
+  - adr
+date: 2026-12-24
+---
+
+# 2026-12-24 · orders 메시징을 SQS로 전환 (ADR-015)
+
+## 🎯 목표
+- 클러스터 안 RabbitMQ(ADR-014)를 SQS로 바꿀 타당한 근거가 있는지 분석하고, 있으면 구현
+
+## 🔍 분석 (근거는 upstream 코드)
+| 발견 | 위치 | 의미 |
+|---|---|---|
+| orders는 `sqs` provider를 지원 | `messaging/sqs/SqsMessagingProvider.java` | ADR-014 때 놓친 선택지 |
+| 이벤트를 요청 안에서 동기 전송 | `OrdersEventHandler` `@TransactionalEventListener` + sync template | 브로커 가용성 = 주문 API 가용성 |
+| RabbitMQ 큐가 non-durable | `RabbitMQMessagingConfig` `new Queue(..., false)` | 브로커 재시작 = 메시지 유실 (emptyDir까지 이중) |
+| 메시지별 10초 지연 | `delaySeconds(10)` | FIFO 불가 → Standard |
+| 리전·자격 증명은 기본 체인 | `SqsAsyncClient.builder().build()` | carts처럼 `AWS_REGION` 주입 + Pod Identity |
+| 차트 1.6.3에 SQS 키 없음 | `templates/configmap.yml` | service-extras가 orders-config를 만든다 |
+
+서울 SQS Standard: $0.40 / 100만 요청 (Pricing API) → 실습 규모 사실상 $0
+
+## 🛠 한 일
+| 레이어 | 변경 |
+|---|---|
+| 20-eks | Pod Identity 역할 `retail-orders` (`orders/orders`), output `orders_role_name` |
+| 30-data | `sqs.tf`: 큐 `retail-orders-events`(SSE-SQS) + orders 역할에 `SendMessage`·`GetQueueUrl`, output `orders_queue_name` |
+| 40-platform | annotation `orders_queue_name` |
+| gitops | orders `messaging.provider: sqs`, `configMap.create: false`, `rabbitmq.create: false`, 빈 RabbitMQ Secret 제거 / service-extras `orders-config` / ApplicationSet에 큐 이름·DB 엔드포인트 전달 |
+| 문서 | ADR-015 (ADR-014 대체), 계약 §2·§3·§4, 설계 §3·§7·§8·§15, 비용 |
+
+## ✅ 검증 (apply 전)
+- `terraform validate`: 20-eks, 30-data, 40-platform Success / tflint 통과
+- `helm template` orders 1.6.3: Deployment envFrom = `orders-db` Secret + `orders-config` ConfigMap, RabbitMQ 관련 객체 0
+- service-extras: orders → ConfigMap 6키, carts 그대로, ui는 아무것도 렌더링하지 않음, 큐 이름 누락 시 `required` 에러
+- ApplicationSet 새 필드: Go template + `map[string]string`로 렌더링 (TS-005 교훈) → 있으면 값, 없으면 `map has no entry` 에러
+
+## 📚 배운 것
+- **인프라 대안을 고르기 전에 앱이 무엇을 지원하는지 먼저 본다.** ADR-014는 "MQ 사양" 문제를 MQ 안에서만 풀었다.
+- **동기 의존성은 가용성을 전파한다**: 주문 요청이 브로커 전송을 기다리면 브로커의 장애가 그대로 주문 5xx가 된다. Phase 2 측정을 지키려면 이런 경로를 먼저 없앤다.
+- **SQS FIFO는 메시지별 지연을 지원하지 않는다** → 앱 동작 하나가 큐 종류를 정한다.
+
+## ⏭ 다음 할 일 (apply 후 확인)
+- [ ] orders 로그에 `Creating SQS messaging provider`, 자격 증명/리전 에러 없음
+- [ ] 주문 후 `aws sqs get-queue-attributes --attribute-names ApproximateNumberOfMessages(Delayed)`로 메시지 확인 (10초 지연이라 처음엔 Delayed에 잡힘)
+- [ ] orders 파드가 RabbitMQ 없이 재시작 0으로 뜨는지

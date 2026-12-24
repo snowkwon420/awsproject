@@ -58,7 +58,7 @@ make down
 
 ## 🛡 재발 방지
 - `Makefile` `down-k8s`: kps 앱을 지우기 전에 ① kps Application 자동 동기화 끄기(selfHeal이 CR을 다시 만들지 않게) ② **operator가 살아 있을 때** `prometheus`, `alertmanager` CR 먼저 삭제
-- 다음 `make down`에서 이 단계가 타임아웃 없이 지나가는지 확인
+- ✅ 검증 (2026-12-24 두 번째 `make down`): 수동 개입 없이 끝까지 완료, 과금 리소스 0
 
 ## 📚 배운 점
 - finalizer를 직접 지우는 것은 "주인이 할 정리"를 건너뛰는 것이다. 지우기 전에 그 정리(여기서는 PV/EBS)가 이미 끝났는지 확인한다

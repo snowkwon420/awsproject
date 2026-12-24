@@ -1,0 +1,20 @@
+{{- if eq .Values.svc "orders" }}
+# orders ConfigMap을 차트 대신 만든다 (orders values: configMap.create=false, name=orders-config) — ADR-015
+# 이유: 차트 1.6.3 configmap.yml에는 SQS 키가 없고, Pod Identity는 AWS_REGION을 넣어 주지 않는다 (carts와 같은 이유)
+# 나머지 키는 차트 configmap.yml(provider=postgres 분기)과 같다. 차트를 올릴 때 키가 바뀌었는지 비교한다
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: orders-config
+  annotations:
+    # Deployment(wave 0)보다 먼저
+    argocd.argoproj.io/sync-wave: "-1"
+data:
+  AWS_REGION: {{ required "awsRegion is required" .Values.awsRegion | quote }}
+  RETAIL_ORDERS_MESSAGING_PROVIDER: sqs
+  # application.yml retail.orders.messaging.sqs.topic ← 큐 이름 (SqsTemplate이 GetQueueUrl로 URL을 찾는다)
+  RETAIL_ORDERS_MESSAGING_SQS_TOPIC: {{ required "ordersQueueName is required" .Values.ordersQueueName | quote }}
+  RETAIL_ORDERS_PERSISTENCE_PROVIDER: postgres
+  RETAIL_ORDERS_PERSISTENCE_ENDPOINT: {{ required "ordersDbEndpoint is required" .Values.ordersDbEndpoint | quote }}
+  RETAIL_ORDERS_PERSISTENCE_NAME: orders
+{{- end }}

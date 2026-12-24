@@ -9,7 +9,7 @@ CLUSTER    := retail-eks
 REGION     := ap-northeast-2
 ARGO       := kubectl -n argocd
 
-.PHONY: backend bootstrap up down down-k8s down-infra plan sync-vault $(LAYERS)
+.PHONY: backend bootstrap up up-timed wait-ready down down-k8s down-infra plan sync-vault $(LAYERS)
 
 backend:
 	sed 's/<ACCOUNT_ID>/$(ACCOUNT_ID)/' $(TF_DIR)/backend.hcl.example > $(TF_DIR)/backend.hcl
@@ -26,6 +26,18 @@ $(LAYERS): %: init-%
 	cd $(TF_DIR)/$* && terraform apply -auto-approve
 
 up: $(LAYERS)
+
+# 재구축 시간 측정: make up 시작부터 ArgoCD 앱 전부 Healthy + ALB 200까지 (Phase 1 완료 기준 8번)
+up-timed:
+	@start=$$(date +%s); $(MAKE) up && $(MAKE) wait-ready && \
+		s=$$(( $$(date +%s) - start )); echo "총 소요: $$((s / 60))분 $$((s % 60))초"
+
+# 클러스터 안이 준비될 때까지 기다린다 (Application 11개 Synced/Healthy, ui ALB가 HTTP 200)
+wait-ready:
+	@aws eks update-kubeconfig --name $(CLUSTER) --region $(REGION) >/dev/null
+	@until [ "$$($(ARGO) get applications --no-headers 2>/dev/null | grep -c 'Synced *Healthy')" -ge 11 ]; do sleep 15; done; echo "ArgoCD 앱 Healthy"
+	@until H=$$(kubectl -n ui get ingress ui -o jsonpath='{.status.loadBalancer.ingress[0].hostname}' 2>/dev/null) && [ -n "$$H" ] && \
+		[ "$$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 http://$$H/)" = 200 ]; do sleep 15; done; echo "ALB 준비: http://$$H"
 
 plan:
 	@for l in $(LAYERS); do $(MAKE) init-$$l >/dev/null && (cd $(TF_DIR)/$$l && terraform plan) ; done

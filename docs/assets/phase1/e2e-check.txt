@@ -17,3 +17,13 @@ POST 201 → Count 1 → DELETE 202 → Count 0   # 주문 완료 시 장바구�
 서비스 파드: 5 × 2 replicas + orders-rabbitmq-0, 재시작 0, 서비스마다 2개 AZ에 분산
 ArgoCD: Application 11개 Synced/Healthy
 앱 로그 exception/error: 0
+
+# 2026-12-24 재구축 (make down → make up) 후 E2E
+NAT 생성        06:21:43Z  (make up 시작 ≈ 06:20, 10-network 약 2분)
+EKS 생성 시작   06:24:11Z
+argocd ns       06:43:35Z  (40-platform 시작)
+ALB 생성        06:46:34Z, ui 파드 Ready 06:46:40Z / 06:46:51Z
+→ 리소스 생성 시각 기준 약 28분 (수동 측정 42분은 대기 명령을 늦게 실행한 빈 시간 포함)
+ApplicationSet 에러 없음, 수동 refresh 없이 Application 11개 Synced/Healthy
+주문: cb5932bd-c929-46a6-9931-e5dc3d933665 (07:05:14), orders-orders-queue messages=1
+관찰: ebs-csi-controller 사이드카 4개가 클러스터 기동 중(06:33:59) 1회씩 재시작, 이후 정상

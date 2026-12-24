@@ -109,6 +109,7 @@ updated: 2026-12-23
   - CLI는 `aws configure sso`로 연결하고, 두 사람 모두 프로필 이름을 `awsproject`로 맞춘다. 영구 액세스 키는 만들지 않는다.
   - 예산 알림은 관리 계정 콘솔에서 만든다(zero-spend, 월 $50, 수신자 2명). 관리 계정 예산은 조직 전체 비용을 합산해서 보므로, bootstrap Terraform에서 Budgets를 만들던 계획은 뺀다.
 - 대안: IAM 사용자 + 액세스 키(설정은 빠르지만 영구 키 관리가 필요하고 유출 위험이 큼), 단일 계정에 리소스 직접 생성(관리 계정이 사고 범위에 들어감), 사람마다 계정 분리(비용 2배), Identity Center 다중 리전(2인 실습에 과한 가용성, 추가 설정 필요).
+- 변경 (2026-12-24): 팀원 없이 1인으로 진행한다. 구조(그룹 → 권한 세트 → 계정)는 그대로 두고, 쓰지 않는 팀원 사용자와 예산 수신자만 정리한다.
 - 결과: CloudTrail에 사람별 이름이 남고 임시 자격 증명만 쓴다. AdministratorAccess는 넓은 권한이라 실무라면 작업별 최소 권한 세트와 Terraform 전용 역할로 나눈다(면접 포인트). 설정 과정의 문제는 [TS-001](troubleshooting/TS-001-free-plan-blocks-identity-center.md).
 
 ## ADR-013

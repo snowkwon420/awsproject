@@ -1,6 +1,6 @@
 ---
 name: infra-data
-description: awsproject의 Terraform 30-data 레이어를 구현한다. RDS MySQL/PostgreSQL, DynamoDB, ElastiCache Valkey, Amazon MQ, Secrets Manager, 데이터 보안 그룹 작업에 사용.
+description: awsproject의 Terraform 30-data 레이어를 구현한다. RDS MySQL/PostgreSQL, DynamoDB, ElastiCache Valkey, SQS, Secrets Manager, 데이터 보안 그룹 작업에 사용.
 model: inherit
 ---
 
@@ -20,7 +20,7 @@ model: inherit
 - 보안 그룹 4개: 20-eks `node_security_group_id`에서 오는 포트만 허용
 - RDS MySQL(catalog), PostgreSQL(orders): `db.t4g.micro`, `var.multi_az`, deletion_protection 끔, skip_final_snapshot, 백업 1일
 - DynamoDB `retail-carts` (On-Demand, GSI), carts 역할(`carts_role_name`)에 최소 권한 정책 연결
-- ElastiCache Valkey 노드 1개 (TLS 끔), Amazon MQ RabbitMQ `mq.t3.micro` SINGLE_INSTANCE
+- ElastiCache Valkey 노드 1개 (TLS 끔), SQS Standard `retail-orders-events` + orders 역할 정책 (ADR-015. Amazon MQ는 쓰지 않는다: TS-003, ADR-014)
 - `random_password` → Secrets Manager 3개 (`recovery_window_in_days = 0`, JSON username/password). 엔진별 비밀번호 허용 문자 제약을 확인한다
 - 계약의 outputs를 계약 형식(포트 포함)으로 만든다
 
@@ -30,7 +30,7 @@ model: inherit
 
 ## 도구 활용
 - AWS 관련 사실(서비스 동작, 제약, 버전, 가격)은 기억이나 웹 검색보다 **설치된 AWS 스킬과 aws-mcp**를 먼저 쓴다. 추측하지 않는다
-- 이 역할에서 주로 쓸 스킬: `aws-database`(RDS, ElastiCache, DynamoDB 사양과 제약), `aws-messaging-and-streaming`(Amazon MQ), `aws-iam`(carts 정책), `aws-billing-and-cost-management`(비용)
+- 이 역할에서 주로 쓸 스킬: `aws-database`(RDS, ElastiCache, DynamoDB 사양과 제약), `aws-messaging-and-streaming`(SQS), `aws-iam`(carts 정책), `aws-billing-and-cost-management`(비용)
 - aws-mcp는 읽기 전용 조회와 문서 확인에만 쓴다 (리소스 생성·변경 금지)
 
 ## 금지

@@ -6,7 +6,7 @@ tags:
   - personal-project
   - eks
   - aws
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Phase 1 설계 — EKS 기반 Retail Store 구축
@@ -228,10 +228,10 @@ gitops/
 | 1 | bootstrap apply | S3 state 버킷과 ECR 생성 |
 | 2 | 10-network | 서브넷 9개, NAT 1개 |
 | 3 | 20-eks | `kubectl get nodes`에서 arm64 노드 3대 Ready |
-| 4 | 30-data | 모든 엔드포인트 output 확인, Secrets Manager에 2개 등록 (ADR-014) |
+| 4 | 30-data | 모든 엔드포인트 output 확인, Secrets Manager에 2개, SQS 큐 1개 (ADR-015) |
 | 5 | 40-platform | ArgoCD UI 접속, platform 앱 모두 Healthy |
 | 6 | 앱 배포 | 5개 서비스 Healthy, 모든 파드 replicas 2 |
-| 7 | **E2E** | ALB 주소로 접속 → 상품 조회 → 장바구니 → 주문 완료. orders DB에 주문 데이터 확인 |
+| 7 | **E2E** | ALB 주소로 접속 → 상품 조회 → 장바구니 → 주문 완료. orders DB에 주문 데이터 확인. 주문 후 SQS `ApproximateNumberOfMessages`+`ApproximateNumberOfMessagesDelayed` ≥ 1 (readiness probe는 SQS를 검사하지 않음) |
 | 8 | 재현성 | `make down && make up`으로 처음부터 다시 만들어도 30분 안에 7번까지 통과 |
 
 ## 15. 리스크와 미결 사항
@@ -244,7 +244,7 @@ gitops/
 | carts의 Pod Identity 지원 여부 | 지원하지 않으면 IRSA로 대체 (OIDC 공급자 추가) |
 | bootstrap local state 분실 | state 버킷이 생긴 뒤 bootstrap state도 같은 버킷(`bootstrap/terraform.tfstate`)으로 옮기는 방안을 Wave 1에서 검토. 분실 시 `terraform import`로 복구하는 절차를 런북에 남긴다 |
 | `make down` 시 ArgoCD가 앱을 다시 만듦 | 루트 앱이나 ApplicationSet이 남아 있으면 지운 Application이 다시 생겨 ALB가 정리되지 않을 수 있다. platform-gitops가 finalizer와 삭제 순서를 정하고 Makefile에 반영한다 |
-| 20-eks를 교체(replace)하면 carts 역할의 인라인 DynamoDB 정책(30-data 소유)이 사라짐 | 20-eks를 다시 만든 뒤에는 30-data도 다시 apply한다 |
+| 20-eks를 교체(replace)하면 carts·orders 역할의 인라인 정책(DynamoDB, SQS — 30-data 소유)이 사라짐 | 20-eks를 다시 만든 뒤에는 30-data도 다시 apply한다 |
 | carts는 리전을 IMDS에서 찾지 못함 (Pod Identity는 AWS_REGION을 주입하지 않고, 노드 IMDS hop limit 1) | hop limit은 그대로 두고 carts ConfigMap으로 `AWS_REGION` 주입 (Wave 1 리뷰 B1) |
 | ~~클러스터 안 RabbitMQ 재시작 (ADR-014)~~ | ADR-015로 SQS 전환해 해소 |
 | orders가 주문 요청 안에서 SQS로 동기 전송 | SQS 장애 시 주문 API가 영향받는다. 관리형이라 클러스터 이벤트와는 무관하다. 소비자를 붙일 때는 at-least-once(중복)를 고려한다 |

@@ -6,7 +6,7 @@ tags:
   - personal-project
   - eks
   - terraform
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # 레이어 인터페이스 계약
@@ -22,7 +22,7 @@ updated: 2026-12-23
 flowchart LR
   net[10-network] -->|vpc, subnets| eks[20-eks]
   net -->|vpc, db subnets| data[30-data]
-  eks -->|node SG, carts 역할 이름| data
+  eks -->|node SG, carts·orders 역할 이름| data
   eks -->|cluster 접속 정보| plat[40-platform]
   net -->|vpc_id| plat
   data -->|엔드포인트| plat

@@ -24,3 +24,30 @@ resource "aws_iam_role_policy" "orders_sqs" {
   role   = local.eks.orders_role_name
   policy = data.aws_iam_policy_document.orders_sqs.json
 }
+
+# HTTPS가 아닌 요청은 거부한다 (state 버킷과 같은 TLS 강제, 전송 중 암호화)
+data "aws_iam_policy_document" "orders_events_tls_only" {
+  statement {
+    sid     = "DenyInsecureTransport"
+    effect  = "Deny"
+    actions = ["sqs:*"]
+
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+
+    resources = [aws_sqs_queue.orders_events.arn]
+
+    condition {
+      test     = "Bool"
+      variable = "aws:SecureTransport"
+      values   = ["false"]
+    }
+  }
+}
+
+resource "aws_sqs_queue_policy" "orders_events" {
+  queue_url = aws_sqs_queue.orders_events.id
+  policy    = data.aws_iam_policy_document.orders_events_tls_only.json
+}

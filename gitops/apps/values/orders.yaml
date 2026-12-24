@@ -26,7 +26,7 @@ topologySpreadConstraints:
 app:
   persistence:
     provider: postgres
-    # endpoint(host:5432)는 annotation orders_db_endpoint에서 주입
+    # endpoint(host:5432)는 service-extras orders-config로 주입 (ADR-015). 차트 ConfigMap을 쓰지 않으므로 여기서는 비워 둔다
     database: orders
     secret:
       # ESO가 만든 Secret orders/orders-db를 envFrom으로 읽는다 (ADR-007)

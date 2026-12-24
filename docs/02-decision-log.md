@@ -16,7 +16,7 @@ updated: 2026-12-23
 | # | 제목 | 상태 | 날짜 |
 |---|---|---|---|
 | ADR-001 | IaC는 Terraform, 레이어 분리 | 채택 | 2026-12-18 |
-| ADR-002 | 백엔드는 AWS 관리형, Single-AZ 최소 사양 | 채택 (MQ는 ADR-014로 대체) | 2026-12-18 |
+| ADR-002 | 백엔드는 AWS 관리형, Single-AZ 최소 사양 | 채택 (MQ는 ADR-014 → ADR-015로 대체) | 2026-12-18 |
 | ADR-003 | NAT Gateway 1개, Gateway 엔드포인트만 사용 | 채택 | 2026-12-18 |
 | ADR-004 | Terraform과 ArgoCD의 경계 | 채택 | 2026-12-18 |
 | ADR-005 | 노드는 Graviton Spot Managed Node Group | 채택 | 2026-12-18 |
@@ -45,7 +45,7 @@ updated: 2026-12-23
 - 배경: 실무에 가까운 구성을 원한다. 다만 검증 대상은 클러스터와 배포의 무중단이지 DB 장애 조치가 아니다.
 - 결정: RDS(`db.t4g.micro`), ElastiCache Valkey(`cache.t4g.micro`), Amazon MQ(`mq.t3.micro`)를 Single-AZ로 둔다. DynamoDB는 On-Demand. upstream의 Aurora와 OpenSearch는 쓰지 않는다.
 - 결과: 데이터 계층 비용이 월 약 $80 수준(상시 운영 기준). Multi-AZ는 `var.multi_az`로 켤 수 있다.
-- 변경: Amazon MQ 부분은 [ADR-014](#adr-014)로 대체됨 (2026-12-23). MySQL은 8.0 표준 지원 종료로 8.4 LTS 사용.
+- 변경: Amazon MQ 부분은 [ADR-014](#adr-014)(2026-12-23) → [ADR-015](#adr-015) SQS(2026-12-24)로 대체됨. MySQL은 8.0 표준 지원 종료로 8.4 LTS 사용.
 
 ## ADR-003
 **NAT Gateway 1개, Gateway 엔드포인트만 사용**

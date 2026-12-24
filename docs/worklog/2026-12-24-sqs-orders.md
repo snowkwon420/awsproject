@@ -47,6 +47,12 @@ date: 2026-12-24
 - **동기 의존성은 가용성을 전파한다**: 주문 요청이 브로커 전송을 기다리면 브로커의 장애가 그대로 주문 5xx가 된다. Phase 2 측정을 지키려면 이런 경로를 먼저 없앤다.
 - **SQS FIFO는 메시지별 지연을 지원하지 않는다** → 앱 동작 하나가 큐 종류를 정한다.
 
+## 🔎 리뷰 (reviewer, 차단 없음)
+- 앱 동작 확인: 환경 변수 바인딩, IAM 2개 충분(`QueueNotFoundStrategy.CREATE`는 큐가 없을 때만 → AccessDenied로 안전하게 실패), SDK 2.29.52(Pod Identity 지원), 차트 1.6.3 렌더링
+- 반영: 인라인 정책 리스크에 orders 추가, 낡은 MQ 문구 정리, E2E 기준에 SQS 메시지 확인 추가, SQS 큐 정책으로 TLS 강제
+- **병합 순서 주의**: gitops는 `main`을 따라간다. 클러스터가 떠 있을 때는 20 → 30 → 40 apply로 annotation을 먼저 만든 뒤 병합해야 한다. 아니면 `missingkey=error`로 ApplicationSet 전체 갱신이 멈춘다 (지금은 클러스터가 내려가 있어 안전)
+- 참고: 같은 이름의 SQS 큐는 삭제 후 60초 안에 다시 만들 수 없다 (`QueueDeletedRecently`)
+
 ## ⏭ 다음 할 일 (apply 후 확인)
 - [ ] orders 로그에 `Creating SQS messaging provider`, 자격 증명/리전 에러 없음
 - [ ] 주문 후 `aws sqs get-queue-attributes --attribute-names ApproximateNumberOfMessages(Delayed)`로 메시지 확인 (10초 지연이라 처음엔 Delayed에 잡힘)

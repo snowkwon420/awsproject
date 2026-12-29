@@ -1,5 +1,5 @@
 ---
-title: "TS-draft-reliability-chart-no-prestop"
+title: "TS-007-chart-no-prestop"
 type: troubleshooting
 status: open   # C단계 측정 결과에 따라 workaround/resolved
 phase: 2
@@ -11,7 +11,7 @@ tags:
 date: 2026-12-29
 ---
 
-# TS-draft · upstream 차트 1.6.3에 preStop·grace·liveness 값이 없어 종료 경쟁(502)을 values로 막을 수 없음
+# TS-007 · upstream 차트 1.6.3에 preStop·grace·liveness 값이 없어 종료 경쟁(502)을 values로 막을 수 없음
 
 | 항목 | 내용 |
 |---|---|

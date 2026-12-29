@@ -143,7 +143,7 @@ kubectl -n kube-system get pods -l app.kubernetes.io/name=aws-load-balancer-cont
 kubectl -n monitoring get pvc -o wide; kubectl get pv -L topology.kubernetes.io/zone
 ```
 - 앱 서비스마다 두 파드가 **다른 노드**에 있어야 한다 (같은 노드면 그 노드 drain 때 PDB가 하나씩 빼 주지만 시간이 늘어난다).
-- **LBC는 replica 2, PDB 없음**(차트 기본). drain 중 LBC 리더가 옮겨지면 몇 초간 타깃 등록·해제가 늦어진다 → ui 파드와 LBC 리더가 같은 노드면 그 노드는 **맨 마지막에** drain한다 (리더: `kubectl -n kube-system get lease aws-load-balancer-controller-leader -o jsonpath='{.spec.holderIdentity}'`).
+- **LBC는 replica 2, PDB `maxUnavailable: 1`**(2026-12-29 추가). 두 개가 동시에 내려가지는 않지만, drain 중 LBC 리더가 옮겨지면 몇 초간 타깃 등록·해제가 늦어진다 → ui 파드와 LBC 리더가 같은 노드면 그 노드는 **맨 마지막에** drain한다 (리더: `kubectl -n kube-system get lease aws-load-balancer-controller-leader -o jsonpath='{.spec.holderIdentity}'`).
 - Prometheus PV(gp3)는 한 AZ에 묶여 있다 → green에 같은 AZ 노드가 있어야 Prometheus가 다시 뜬다.
 
 ### 2-7. 서브넷 여유 IP
@@ -224,7 +224,7 @@ terraform plan -out=addons.tfplan
 ```
 plan에서 확인할 것 (cluster_version 1.37, blue 1.36 고정 상태):
 - `module.eks.aws_eks_addon.this["coredns"|"kube-proxy"|"aws-ebs-csi-driver"|"metrics-server"]`, `aws_eks_addon.before_compute["vpc-cni"|"eks-pod-identity-agent"]`의 `addon_version` 변경 → §2-3의 `1.37기본`과 같은지
-- **blue 노드 그룹에 변경이 없어야 한다.** ⚠ 모듈 기본값 `use_latest_ami_release_version = true`라서 클러스터를 만든 뒤 AWS가 1.36용 새 AMI를 냈다면 `release_version` 변경이 보인다 → 그러면 blue가 제자리 롤링 교체된다. 이 경우 apply하지 말고 기록한 뒤, 계속할지(MNG 업데이트도 PDB를 지키지만 측정 의도와 다름) 결정한다.
+- **blue 노드 그룹에 변경이 없어야 한다.** 20-eks는 `use_latest_ami_release_version = false`로 AMI를 생성 시점에 고정한다(2026-12-29 반영). 그래도 blue에 `release_version` 변경이 보이면 apply하지 말고 원인을 기록한다 (예: tfvars에 `ami_release_version`을 넣었는지).
 
 ```bash
 ../../loadtest/mark.sh "$RUN_ID" "addons apply 시작"

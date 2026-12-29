@@ -48,11 +48,13 @@ variable "node_groups" {
   description = "Blue/Green 교체용 노드 그룹 맵. 업그레이드 시 새 키 추가 → drain → 기존 키 삭제"
   type = map(object({
     kubernetes_version = optional(string)
-    instance_types     = optional(list(string), ["t4g.medium", "m6g.medium", "m7g.medium"])
-    capacity_type      = optional(string, "SPOT")
-    min_size           = optional(number, 3)
-    desired_size       = optional(number, 3)
-    max_size           = optional(number, 5)
+    # 비우면 생성 시점의 최신 AMI를 쓰고 고정된다 (main.tf use_latest_ami_release_version = false)
+    ami_release_version = optional(string)
+    instance_types      = optional(list(string), ["t4g.medium", "m6g.medium", "m7g.medium"])
+    capacity_type       = optional(string, "SPOT")
+    min_size            = optional(number, 3)
+    desired_size        = optional(number, 3)
+    max_size            = optional(number, 5)
   }))
   default = {
     blue = {}

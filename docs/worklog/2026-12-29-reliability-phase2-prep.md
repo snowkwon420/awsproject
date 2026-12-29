@@ -24,7 +24,7 @@ date: 2026-12-29
 | ui 네임스페이스 LBC pod readiness gate 라벨 | `gitops/apps/retail-appset.yaml` `syncPolicy.managedNamespaceMetadata` ✅ |
 | k6 시나리오·래퍼·이벤트 기록 | `loadtest/scenario.js`, `run.sh`, `mark.sh`, `README.md` ✅ |
 | 런북 | `docs/runbooks/eks-upgrade.md` ✅ |
-| 제약 기록 | `docs/troubleshooting/TS-draft-reliability-chart-no-prestop.md` |
+| 제약 기록 | `docs/troubleshooting/TS-007-chart-no-prestop.md` |
 
 ### 차트 1.6.3: values로 바꿀 수 있나 (템플릿 직접 확인)
 | 항목 | ui | catalog | carts(cart) | orders | checkout |
@@ -84,13 +84,13 @@ date: 2026-12-29
 - k6는 반복마다 쿠키 jar를 비운다 → 매 바퀴 새 세션(새 장바구니). 5xx만 세면 status 0(연결 실패)이 빠지므로 따로 센다.
 
 ## 🚨 문제와 해결
-- [TS-draft 차트 1.6.3에 preStop·grace 값 없음](../troubleshooting/TS-draft-reliability-chart-no-prestop.md) — open, C단계 측정 후 결정
+- [TS-draft 차트 1.6.3에 preStop·grace 값 없음](../troubleshooting/TS-007-chart-no-prestop.md) — open, C단계 측정 후 결정
 - 작업 환경: worktree 격리 검사기가 반복문·`xargs`가 들어간 셸 명령을 거부 → 명령을 풀어서 하나씩 실행했다 (기능 문제 없음)
 
 ## ADR 후보 (메인 세션 판단)
 - **ADR 후보 1**: Phase 2 무중단 경로를 "values로 가능한 것 + 측정 후 fork 차트" 순서로 진행 (우회 금지)
 - **ADR 후보 2**: 노드 그룹 Blue/Green에서 `node_groups`의 모든 키에 `kubernetes_version`을 명시하거나, 20-eks에서 기본값을 `cluster_version`에 묶지 않도록 변경 (infra-core)
-- 제안(infra-core/platform-gitops 영역, 이번에 바꾸지 않음): blue/green `use_latest_ami_release_version=false` 또는 AMI 고정, LBC `podDisruptionBudget.maxUnavailable: 1`
+- 제안 → **메인이 같은 브랜치에서 반영 (2026-12-29, 사용자 승인)**: 20-eks `use_latest_ami_release_version = false` + `node_groups[*].ami_release_version`(선택), LBC `podDisruptionBudget.maxUnavailable: 1`. 원래 제안: blue/green `use_latest_ami_release_version=false` 또는 AMI 고정, LBC `podDisruptionBudget.maxUnavailable: 1`
 
 ## 💰 리소스 상태와 비용
 - 클러스터 없음 (A단계). 비용 $0

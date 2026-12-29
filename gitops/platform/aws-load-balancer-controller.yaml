@@ -41,6 +41,9 @@ spec:
             # type=LoadBalancer Service를 쓰지 않는다. 켜 두면 LBC가 뜨기 전 모든 Service 생성이
             # webhook(failurePolicy Fail) 때문에 실패할 수 있다
             enableServiceMutatorWebhook: false
+            # 노드 drain 때 컨트롤러 2개가 동시에 내려가지 않게 한다 (Phase 2, replicaCount 2일 때만 생성됨)
+            podDisruptionBudget:
+              maxUnavailable: 1
             resources:
               requests:
                 cpu: 50m

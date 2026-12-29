@@ -39,6 +39,7 @@ updated: 2026-12-23
 - [x] **완료 기준**: ALB 주소로 접속해 주문 완료 ✅ (2026-12-24). `make down && make up`으로 다시 만들어도 30분 안에 동작 ✅ **28분 23초** (`make up-timed`, SQS 전환 후) ([작업 일지](worklog/2026-12-24-phase1-rebuild.md))
 
 ## Phase 2. 무중단 클러스터 패치
+- 진행 (2026-12-29): A단계 준비(PR #6) ✅ → C단계 리허설 **FAIL**(5xx 29 + 타임아웃 12, 모두 파드 종료 순간) → 차트 fork(preStop, maxUnavailable 0) 후 재측정 → D단계 ([리허설 일지](worklog/2026-12-29-phase2-rehearsal.md))
 - [ ] 앱 준비: replicas 2 이상, PDB, probe, preStop, topologySpread, ALB deregistration delay
 - [ ] k6 부하 스크립트와 측정 대시보드
 - [ ] 런북: 사전 점검(Upgrade Insights, 사용 중단 API) → 컨트롤 플레인 → 애드온 → 노드 그룹 Blue/Green 교체

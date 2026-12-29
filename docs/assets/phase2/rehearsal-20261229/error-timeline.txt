@@ -1,0 +1,19 @@
+# k6 rehearsal-bg 오류 41건 (UTC 초 단위 묶음). server=awselb/2.0이면 ALB가 만든 응답, 숫자는 k6 error_code
+14:03:09Z 502 product [awselb/2.0]×2, 502 cart_add [awselb/2.0]×1
+14:03:10Z 502 cart_add [awselb/2.0]×2
+14:03:11Z 502 catalog [awselb/2.0]×1
+14:05:31Z 502 catalog [awselb/2.0]×1, 502 home [awselb/2.0]×1, 502 product [awselb/2.0]×1, 502 cart_add [awselb/2.0]×2
+14:08:46Z 500 checkout [1500]×1
+14:12:56Z 502 checkout_payment [awselb/2.0]×1
+14:12:57Z 502 catalog [awselb/2.0]×1
+14:12:58Z 502 cart_add [awselb/2.0]×3, 502 catalog [awselb/2.0]×1
+14:13:09Z 0 catalog [1050]×1
+14:13:10Z 0 catalog [1050]×4
+14:13:21Z 0 catalog [1050]×1
+14:13:22Z 0 catalog [1050]×4
+14:18:17Z 502 product [awselb/2.0]×1, 502 checkout [awselb/2.0]×1, 502 cart_add [awselb/2.0]×1, 502 checkout_shipping [awselb/2.0]×2
+14:18:18Z 502 home [awselb/2.0]×1
+14:18:44Z 502 home [awselb/2.0]×1, 502 checkout_payment [awselb/2.0]×1, 502 catalog [awselb/2.0]×1
+14:18:45Z 502 home [awselb/2.0]×1, 502 catalog [awselb/2.0]×1
+14:18:56Z 0 product [1050]×1
+14:18:59Z 0 product [1050]×1

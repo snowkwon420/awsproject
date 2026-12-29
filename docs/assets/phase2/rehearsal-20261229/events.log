@@ -1,0 +1,15 @@
+2026-12-29T13:52:13Z start mode=soak vus=5 duration=60m base_url=http://k8s-retail-92c63e4394-1328243446.ap-northeast-2.elb.amazonaws.com
+2026-12-29T13:57:53Z green node group apply start
+2026-12-29T13:59:55Z green node group apply done
+2026-12-29T14:03:07Z cordon all blue
+2026-12-29T14:03:08Z drain start ip-10-0-36-142
+2026-12-29T14:03:19Z drain end ip-10-0-36-142
+2026-12-29T14:05:29Z drain start ip-10-0-56-134
+2026-12-29T14:05:36Z drain end ip-10-0-56-134
+2026-12-29T14:08:44Z drain start ip-10-0-26-80 (LBC leader)
+2026-12-29T14:08:53Z drain end ip-10-0-26-80
+2026-12-29T14:12:44Z blue node group destroy start
+2026-12-29T14:15:07Z blue node group destroy done
+2026-12-29T14:18:16Z experiment: ui rollout restart
+2026-12-29T14:18:46Z experiment: ui rollout restart done
+2026-12-29T14:21:02Z end rc=141

@@ -113,6 +113,14 @@ spec:
           selfHeal: true
         syncOptions:
           - CreateNamespace=true
+        # CreateNamespace로 만드는 네임스페이스에 붙일 라벨 (CreateNamespace=true일 때만 동작)
+        # Phase 2: ui만 LBC pod readiness gate를 켠다 → 새 ui 파드는 ALB 타깃이 Healthy가 되어야 Ready.
+        # 그래서 롤링 업데이트·drain(PDB) 중에 "k8s는 Ready인데 ALB는 아직 initial"인 틈에 옛 파드가 먼저 빠지지 않는다.
+        # 템플릿 필드는 문자열만 Go template이 되므로 키는 모든 앱에 두고 값으로 고른다. LBC webhook은 값이 enabled일 때만 주입한다
+        # 라벨은 파드가 만들어질 때만 효과가 있다 → 이미 떠 있는 ui 파드는 rollout restart가 필요하다 (런북 §1)
+        managedNamespaceMetadata:
+          labels:
+            elbv2.k8s.aws/pod-readiness-gate-inject: '{{ if eq .svc "ui" }}enabled{{ else }}disabled{{ end }}'
         retry:
           limit: 10
           backoff:

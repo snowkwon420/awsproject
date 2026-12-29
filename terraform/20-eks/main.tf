@@ -133,6 +133,12 @@ module "eks" {
       # 키별로 버전을 따로 둘 수 있게 해서 green만 새 버전으로 올릴 수 있다
       kubernetes_version = coalesce(ng.kubernetes_version, var.cluster_version)
 
+      # 모듈 기본값(use_latest_ami_release_version = true)은 plan마다 SSM의 최신 AMI 릴리스를 읽어서,
+      # AWS가 새 AMI를 내면 아무 plan에나 노드 교체가 끼어든다 (Phase 2 리허설·업그레이드 중 의도치 않은 drain)
+      # false면 생성 시점의 최신 AMI로 만들고 이후에는 바뀌지 않는다. 특정 릴리스로 맞출 때만 ami_release_version을 준다
+      use_latest_ami_release_version = false
+      ami_release_version            = ng.ami_release_version
+
       # Graviton(arm64) + AL2023. x86보다 같은 성능에 싸다
       ami_type       = "AL2023_ARM_64_STANDARD"
       instance_types = ng.instance_types

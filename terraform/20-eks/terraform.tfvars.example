@@ -9,8 +9,11 @@ admin_cidrs = [
   "y.y.y.y/32", # 사람 2
 ]
 
-# Blue/Green 교체할 때만 바꾼다. 예: Phase 2 업그레이드
+# Blue/Green 교체할 때만 바꾼다. 예: Phase 2 업그레이드 (docs/runbooks/eks-upgrade.md §4-1)
+# ⚠ cluster_version을 1.37로 올릴 때 blue의 버전을 꼭 고정한다. 비워 두면 blue가 cluster_version을 따라
+#   그 자리에서 롤링 업그레이드된다 (main.tf: coalesce(ng.kubernetes_version, var.cluster_version))
+# cluster_version = "1.37"
 # node_groups = {
-#   blue  = {}
+#   blue  = { kubernetes_version = "1.36" }
 #   green = { kubernetes_version = "1.37" }
 # }

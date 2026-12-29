@@ -8,7 +8,7 @@
 // 판정 기준(무중단)은 아래 thresholds와 loadtest/README.md "무중단 판정"에 있다
 
 import http from 'k6/http';
-import { check, group, sleep } from 'k6';
+import { check, sleep } from 'k6';
 import { Counter, Rate, Trend } from 'k6/metrics';
 import exec from 'k6/execution';
 
@@ -44,6 +44,8 @@ const ordersCompleted = new Counter('orders_completed');
 // 한 바퀴(홈~주문)가 끝까지 성공했는지
 const flowSuccess = new Rate('flow_success');
 const flowDuration = new Trend('flow_duration', true);
+// 단계별 실패(상태 코드·내용 검사 실패). 바퀴를 멈춘 지점이 여기 step 태그로 남는다
+const stepFailures = new Counter('step_failures');
 
 const scenarios = {
   soak: {
@@ -77,6 +79,8 @@ export const options = {
   },
   summaryTrendStats: ['avg', 'min', 'med', 'max', 'p(90)', 'p(95)', 'p(99)'],
   userAgent: 'awsproject-k6-phase2',
+  // ALB는 노드(IP)가 바뀔 수 있다(스케일, 유지보수). k6 기본 DNS 캐시를 1분으로 두고 IP를 돌아가며 쓴다 (README §2)
+  dns: { ttl: '1m', select: 'roundRobin', policy: 'preferIPv4' },
   // k6는 HTML 안의 정적 자원(css/js/이미지)을 받지 않는다 → ui 페이지 요청만 측정한다
 };
 
@@ -159,67 +163,80 @@ function pickDeliveryToken(body) {
 
 export default function () {
   // k6는 반복(iteration)마다 쿠키 jar를 비운다 → 매 바퀴가 새 SESSIONID(새 장바구니)로 시작한다
+  // 한 단계가 실패하면 그 바퀴를 바로 멈춘다: 장바구니 담기가 실패했는데 체크아웃을 계속하면
+  // 원래 오류 1건이 뒤 단계의 4xx/5xx로 불어나서 "몇 건이 났나"가 부풀려진다
   const t0 = Date.now();
-  let success = true;
-
-  group('browse', () => {
-    success = ok(req('home', 'GET', '/')) && success;
+  const finish = (success) => {
+    flowSuccess.add(success);
+    flowDuration.add(Date.now() - t0);
     sleep(THINK);
+  };
+  // 단계 하나: 요청 → 판정. 실패하면 step 태그로 step_failures를 센다
+  const step = (name, method, path, body, extra) => {
+    const res = req(name, method, path, body);
+    const passed = ok(res, name, extra);
+    if (!passed) stepFailures.add(1, { step: name });
+    return { res, passed };
+  };
 
-    const list = req('catalog', 'GET', '/catalog');
-    success = ok(list, 'catalog') && success;
-    sleep(THINK);
-
-    const productId = pickProductId(list.body);
-    const detail = req('product', 'GET', `/catalog/${productId}`);
-    success =
-      ok(detail, 'product', { name: 'add-to-cart form', fn: (r) => (r.body || '').indexOf('name="productId"') >= 0 }) &&
-      success;
-    sleep(THINK);
-
-    // POST /cart → redirect:/cart (k6가 따라간다)
-    const cart = req('cart_add', 'POST', '/cart', { productId, quantity: '1' });
-    success = ok(cart, 'cart_add', { name: 'redirected to /cart', fn: (r) => /\/cart(\?|$)/.test(r.url) }) && success;
-    sleep(THINK);
-  });
-
-  group('checkout', () => {
-    success = ok(req('checkout', 'GET', '/checkout')) && success;
-    sleep(THINK);
-
-    // ShippingAddressRequest: firstName, lastName, email, address1, address2, city, state([A-Z]{2}), zipCode([0-9]{5})
-    const shipping = req('checkout_shipping', 'POST', '/checkout', {
-      firstName: 'John',
-      lastName: 'Doe',
-      email: 'john_doe@example.com',
-      address1: '100 Main Street',
-      address2: '',
-      city: 'Anytown',
-      state: 'CA',
-      zipCode: '11111',
-    });
-    success = ok(shipping, 'checkout_shipping', { name: 'delivery page', fn: (r) => (r.body || '').indexOf('/checkout/delivery') >= 0 }) && success;
-    sleep(THINK);
-
-    const delivery = req('checkout_delivery', 'POST', '/checkout/delivery', { token: pickDeliveryToken(shipping.body) });
-    success = ok(delivery, 'checkout_delivery', { name: 'payment page', fn: (r) => (r.body || '').indexOf('/checkout/payment') >= 0 }) && success;
-    sleep(THINK);
-
-    // PaymentDetailsRequest: cardHolder, cardNumber(16자리), expiryDate(MM/YY), cvc(3자리)
-    const order = req('checkout_payment', 'POST', '/checkout/payment', {
-      cardHolder: 'John Doe',
-      cardNumber: '1234567890123456',
-      expiryDate: '01/35',
-      cvc: '123',
-    });
-    const placed = ok(order, 'checkout_payment', { name: 'order placed', fn: (r) => (r.body || '').indexOf('Order ID') >= 0 });
-    if (placed) ordersCompleted.add(1);
-    success = placed && success;
-  });
-
-  flowSuccess.add(success);
-  flowDuration.add(Date.now() - t0);
+  const home = step('home', 'GET', '/');
+  if (!home.passed) return finish(false);
   sleep(THINK);
+
+  const list = step('catalog', 'GET', '/catalog');
+  if (!list.passed) return finish(false);
+  sleep(THINK);
+
+  const productId = pickProductId(list.res.body);
+  const detail = step('product', 'GET', `/catalog/${productId}`, null, {
+    name: 'add-to-cart form',
+    fn: (r) => (r.body || '').indexOf('name="productId"') >= 0,
+  });
+  if (!detail.passed) return finish(false);
+  sleep(THINK);
+
+  // POST /cart → redirect:/cart (k6가 따라간다)
+  const cart = step('cart_add', 'POST', '/cart', { productId, quantity: '1' }, {
+    name: 'redirected to /cart',
+    fn: (r) => /\/cart(\?|$)/.test(r.url),
+  });
+  if (!cart.passed) return finish(false);
+  sleep(THINK);
+
+  const checkout = step('checkout', 'GET', '/checkout');
+  if (!checkout.passed) return finish(false);
+  sleep(THINK);
+
+  // ShippingAddressRequest: firstName, lastName, email, address1, address2, city, state([A-Z]{2}), zipCode([0-9]{5})
+  const shipping = step('checkout_shipping', 'POST', '/checkout', {
+    firstName: 'John',
+    lastName: 'Doe',
+    email: 'john_doe@example.com',
+    address1: '100 Main Street',
+    address2: '',
+    city: 'Anytown',
+    state: 'CA',
+    zipCode: '11111',
+  }, { name: 'delivery page', fn: (r) => (r.body || '').indexOf('/checkout/delivery') >= 0 });
+  if (!shipping.passed) return finish(false);
+  sleep(THINK);
+
+  const delivery = step('checkout_delivery', 'POST', '/checkout/delivery', { token: pickDeliveryToken(shipping.res.body) }, {
+    name: 'payment page',
+    fn: (r) => (r.body || '').indexOf('/checkout/payment') >= 0,
+  });
+  if (!delivery.passed) return finish(false);
+  sleep(THINK);
+
+  // PaymentDetailsRequest: cardHolder, cardNumber(16자리), expiryDate(MM/YY), cvc(3자리)
+  const order = step('checkout_payment', 'POST', '/checkout/payment', {
+    cardHolder: 'John Doe',
+    cardNumber: '1234567890123456',
+    expiryDate: '01/35',
+    cvc: '123',
+  }, { name: 'order placed', fn: (r) => (r.body || '').indexOf('Order ID') >= 0 });
+  if (order.passed) ordersCompleted.add(1);
+  return finish(order.passed);
 }
 
 // ---------- 결과 저장 ----------
@@ -269,6 +286,7 @@ export function handleSummary(data) {
     `| 연결 오류 (status 0) | ${nConn} |`,
     `| 실패율 (http_req_failed, 4xx 포함) | ${fmt(metricValue(data, 'http_req_failed', 'rate') * 100, 3)}% |`,
     `| 흐름 성공률 | ${fmt(metricValue(data, 'flow_success', 'rate') * 100, 2)}% |`,
+    `| 단계 실패 (바퀴 중단 지점, 단계별은 raw의 step 태그) | ${metricValue(data, 'step_failures', 'count')} |`,
     `| 완료 주문 | ${orders} |`,
     `| 지연 p50 / p95 / p99 (ms, 성공 응답) | ${fmt(metricValue(data, 'http_req_duration{expected_response:true}', 'med'))} / ${fmt(metricValue(data, 'http_req_duration{expected_response:true}', 'p(95)'))} / ${fmt(metricValue(data, 'http_req_duration{expected_response:true}', 'p(99)'))} |`,
     `| 지연 max (ms) | ${fmt(metricValue(data, 'http_req_duration', 'max'))} |`,

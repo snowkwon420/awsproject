@@ -22,6 +22,9 @@ date: 2026-12-29
 | upstream 차트 1.6.3 5개 `helm pull --untar`, upstream 소스 v1.6.3 tarball 확인 | 차트별 가능/불가 표 (아래) |
 | ui Ingress annotation: deregistration delay 30초, 헬스 체크 10초×2 | `gitops/apps/values/ui.yaml` ✅ |
 | ui 네임스페이스 LBC pod readiness gate 라벨 | `gitops/apps/retail-appset.yaml` `syncPolicy.managedNamespaceMetadata` ✅ |
+
+> `retail-appset.yaml` 수정은 reliability 정의 파일의 쓰기 범위(values) 밖이지만, **메인 지시서(readiness gate 반영 요청)에 따른 예외**다. 바꾼 곳은 `managedNamespaceMetadata` 한 블록뿐이다.
+
 | k6 시나리오·래퍼·이벤트 기록 | `loadtest/scenario.js`, `run.sh`, `mark.sh`, `README.md` ✅ |
 | 런북 | `docs/runbooks/eks-upgrade.md` ✅ |
 | 제약 기록 | `docs/troubleshooting/TS-007-chart-no-prestop.md` |
@@ -94,6 +97,19 @@ date: 2026-12-29
 
 ## 💰 리소스 상태와 비용
 - 클러스터 없음 (A단계). 비용 $0
+
+## 🔎 리뷰 반영 (reviewer, 차단 없음)
+| 지적 | 반영 |
+|---|---|
+| 재구축 직후 ui 파드에 gate가 빠지는 진짜 원인은 라벨이 아니라 **파드 생성 시점에 TGB가 없어서** (ArgoCD가 Deployment·Ingress를 같은 sync로 적용 → ALB/TGB보다 파드가 먼저) | 런북 §1을 "TGB 확인 → `rollout restart` → gate 1/1"의 **항상 하는 단계**로 바꿈. 근본 해결(Ingress를 앞선 sync-wave)은 fork 차트 때 검토 |
+| `-target`으로 CP만 올린 뒤 전체 plan에 `module.eks.time_sleep.this[0]` replace가 나옴 (triggers에 `kubernetes_version`) | 런북 §5에 plan 허용 목록(time_sleep replace + 애드온 update만, blue 변경 0, 그 밖의 replace 있으면 중단) |
+| 롤백 순서가 모호 | 런북 §11: 노드 1.36 → 애드온을 기록한 이전 버전(특히 kube-proxy) → ROLLBACK_READINESS → update-cluster-version |
+| 한 단계 실패가 뒤 단계 오류로 불어남 | `scenario.js`: 실패한 단계에서 바퀴 중단, `step_failures`(step 태그) 추가. smoke에서 요청 8 → 1로 확인 |
+| ALB IP 변경 대비 | `options.dns = { ttl: '1m', select: 'roundRobin', policy: 'preferIPv4' }` + README 이유 |
+| 참고 | 2-3 `None` 기본 버전이면 중단, 2-5 기준을 "ALLOWED=0 없음"으로, 2-6 `custom-columns`, 애드온 병렬 갱신 문구, §9 AZRebalance·종료 인스턴스 1시간 보존, README 종료 코드 105, `run.sh` VUS>20 가드 |
+
+- 📚 **readiness gate 주입 조건은 "라벨"만이 아니다**: webhook은 파드 생성 순간에 Service ↔ TGB 연결을 본다. GitOps가 리소스를 한 번에 적용하면 컨트롤러가 만드는 리소스(TGB)보다 파드가 먼저 생긴다 → 적용 순서(sync-wave)도 무중단 설정의 일부다.
+- 📚 `-target`은 의존 리소스의 "따라 바뀌는 값"을 다음 plan으로 미룬다 → 나눠서 apply할 때는 다음 plan의 허용 목록을 미리 적어 둔다.
 
 ## ⏭ 다음 할 일
 - [ ] C단계 리허설 (런북 §12): 같은 버전 Blue/Green 교체 + 타깃 해제 지연 측정 + PID 1 확인

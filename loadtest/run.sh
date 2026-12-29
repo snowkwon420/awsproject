@@ -17,6 +17,13 @@ DURATION="${DURATION:-90m}"
 P95_MS="${P95_MS:-1000}"
 RUN_ID="$(date +%Y%m%d-%H%M%S)-${LABEL}"
 
+# 목적은 "업그레이드 중 오류 검출"이지 부하 시험이 아니다. 작은 Spot 노드에 큰 부하를 걸면
+# 지연·5xx가 업그레이드 때문인지 부하 때문인지 구분할 수 없다 → 20 VU를 넘기려면 명시적으로 FORCE=1
+if [ "${VUS}" -gt 20 ] && [ "${FORCE:-0}" != "1" ]; then
+  echo "VUS=${VUS}는 20을 넘는다. 정말 필요하면 FORCE=1을 붙인다" >&2
+  exit 2
+fi
+
 mkdir -p results
 echo "RUN_ID=${RUN_ID}  (이벤트 기록: loadtest/mark.sh ${RUN_ID} \"<무엇을 했나>\")"
 echo "$(date -u +%FT%TZ) start mode=${MODE} vus=${VUS} duration=${DURATION} base_url=${BASE_URL}" >> "results/${RUN_ID}-events.log"

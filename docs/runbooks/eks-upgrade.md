@@ -57,11 +57,16 @@ make up-timed                    # 약 28분 (Phase 1 측정)
 aws eks update-kubeconfig --name retail-eks --region ap-northeast-2
 ```
 
+**ui 파드는 재구축 직후 항상 한 번 다시 띄운다** (1-2 → 1-4, 생략하지 않는 단계).
+이유: LBC webhook은 파드를 **만들 때** "그 파드를 고르는 Service를 가리키는 TargetGroupBinding(TGB)이 있는가"를 보고 gate를 넣는다. ArgoCD는 Deployment와 Ingress를 같은 sync에서 적용하므로, 첫 ui 파드는 LBC가 Ingress → ALB → TGB를 만들기 **전에** 생긴다 → 라벨이 있어도 gate가 빠진다. (근본 해결 = Ingress를 Deployment보다 앞선 sync-wave로. 차트 1.6.3은 리소스별 annotation을 못 주므로 Phase 3 fork 차트 때 검토)
+
 | # | 확인 | 명령 | 기대 |
 |---|---|---|---|
 | 1-1 | ui 네임스페이스 라벨 | `kubectl get ns ui --show-labels` | `elbv2.k8s.aws/pod-readiness-gate-inject=enabled` (다른 4개는 `disabled`) |
-| 1-2 | ui 파드에 readiness gate | `kubectl -n ui get pods -o wide` | `READINESS GATES` 열이 `1/1` |
-| 1-3 | ALB 타깃 그룹 속성 | 아래 명령 | `deregistration_delay.timeout_seconds = 30`, 헬스 체크 10초 |
+| 1-2 | TGB가 생겼는지 | `kubectl -n ui get targetgroupbindings` | 1개 (`ui` Service를 가리킴). 없으면 ALB가 아직이다 → `make wait-ready`가 끝났는지 확인 |
+| 1-3 | ui 다시 띄우기 | `kubectl -n ui rollout restart deploy/ui && kubectl -n ui rollout status deploy/ui --timeout=5m` | 새 파드 2개 Ready |
+| 1-4 | ui 파드에 readiness gate | `kubectl -n ui get pods -o wide` | `READINESS GATES` 열이 `1/1` |
+| 1-5 | ALB 타깃 그룹 속성 | 아래 명령 | `deregistration_delay.timeout_seconds = 30`, 헬스 체크 10초 |
 
 ```bash
 TG=$(kubectl -n ui get targetgroupbindings -o jsonpath='{.items[0].spec.targetGroupARN}')
@@ -74,9 +79,9 @@ aws elbv2 describe-target-health --target-group-arn "$TG" \
 ```
 
 **실패 시**
-- 1-2가 `<none>`: 라벨이 붙기 전에 파드가 만들어졌다 (webhook은 파드 **생성 시에만** 주입). `kubectl -n ui rollout restart deploy/ui && kubectl -n ui rollout status deploy/ui` 후 다시 확인.
+- 1-3 뒤에도 1-4가 `<none>`: ① 1-1 라벨 ② 1-2 TGB ③ LBC 파드가 Running인지(`kubectl -n kube-system get pods -l app.kubernetes.io/name=aws-load-balancer-controller`)를 차례로 보고 1-3을 다시 한다.
 - 1-1에 라벨이 없음: ArgoCD가 예전 커밋을 보고 있다. `kubectl -n argocd get applicationset retail -o yaml | grep -A3 managedNamespaceMetadata`, ApplicationSet `status.conditions` 확인 (TS-005).
-- LBC webhook은 `failurePolicy: Ignore`(차트 3.8.0 기본)라서 **LBC가 죽어 있을 때 만들어진 ui 파드에는 gate가 빠진다**. drain 중 LBC가 옮겨지는 순간과 겹칠 수 있으므로 §7에서 매번 1-2를 다시 본다.
+- LBC webhook은 `failurePolicy: Ignore`(차트 3.8.0 기본)라서 **LBC가 죽어 있을 때 만들어진 ui 파드에도 gate가 빠진다**. drain 중 LBC가 옮겨지는 순간과 겹칠 수 있으므로 §7에서 매번 1-4를 다시 본다.
 
 ---
 
@@ -121,6 +126,7 @@ done | tee /tmp/addon-versions-before.txt
 ```
 - **이 출력을 작업 일지에 붙인다** (애드온 롤백할 때 "이전 버전"이 필요하다, §11).
 - 20-eks는 `most_recent = false`라 Terraform이 `cluster_version`의 **기본 버전**을 쓴다 → §5 plan에 나오는 버전이 위 `1.37기본`과 같아야 한다.
+- **`1.37기본`이 `None`인 애드온이 하나라도 있으면 멈춘다.** 1.37에 기본 버전이 지정되지 않은 것이라 Terraform 데이터 소스가 버전을 못 고른다 → 20-eks에서 그 애드온의 `addon_version`을 고정해야 한다 (infra-core 변경, 메인에 보고).
 
 ### 2-4. 클러스터 밖 컴포넌트 호환
 | 컴포넌트 | 버전 | 확인 |
@@ -133,11 +139,12 @@ done | tee /tmp/addon-versions-before.txt
 ```bash
 kubectl get pdb -A -o custom-columns=NS:.metadata.namespace,NAME:.metadata.name,MIN:.spec.minAvailable,MAX:.spec.maxUnavailable,ALLOWED:.status.disruptionsAllowed
 ```
-기대: 앱 5개 `MAX=1`, `ALLOWED=1`. **`ALLOWED=0`인 PDB가 하나라도 있으면** 그 파드가 있는 노드의 drain이 끝나지 않는다 (MNG도 15분 뒤 `PodEvictionFailure`). 원인(파드가 이미 1개 NotReady 등)을 먼저 해결한다.
+기대: **`ALLOWED=0`인 PDB가 없을 것.** 앱 5개(`MAX=1`) 말고도 LBC(`MAX=1`, 2026-12-29 추가)·coredns·ebs-csi-controller 등 애드온 PDB가 함께 나온다. **`ALLOWED=0`인 PDB가 하나라도 있으면** 그 파드가 있는 노드의 drain이 끝나지 않는다 (MNG도 15분 뒤 `PodEvictionFailure`). 원인(파드가 이미 1개 NotReady 등)을 먼저 해결한다.
 
 ### 2-6. 배치 확인 (단일 장애점)
 ```bash
-kubectl get pods -A -o wide --field-selector=status.phase=Running | awk '{print $1, $2, $8}' | column -t | sort -k3
+kubectl get pods -A --field-selector=status.phase=Running --sort-by=.spec.nodeName \
+  -o custom-columns=NS:.metadata.namespace,POD:.metadata.name,NODE:.spec.nodeName
 kubectl -n kube-system get pods -l k8s-app=kube-dns -o wide      # CoreDNS 2개가 다른 노드인지
 kubectl -n kube-system get pods -l app.kubernetes.io/name=aws-load-balancer-controller -o wide
 kubectl -n monitoring get pvc -o wide; kubectl get pv -L topology.kubernetes.io/zone
@@ -222,8 +229,18 @@ watch -n 30 "aws eks describe-cluster --name retail-eks --region ap-northeast-2 
 cd terraform/20-eks
 terraform plan -out=addons.tfplan
 ```
-plan에서 확인할 것 (cluster_version 1.37, blue 1.36 고정 상태):
-- `module.eks.aws_eks_addon.this["coredns"|"kube-proxy"|"aws-ebs-csi-driver"|"metrics-server"]`, `aws_eks_addon.before_compute["vpc-cni"|"eks-pod-identity-agent"]`의 `addon_version` 변경 → §2-3의 `1.37기본`과 같은지
+plan에서 확인할 것 (cluster_version 1.37, blue 1.36 고정 상태). **허용 목록 밖의 변경이 하나라도 있으면 apply하지 않는다.**
+
+| 허용 | 이유 |
+|---|---|
+| `module.eks.time_sleep.this[0]` **must be replaced** | 모듈 `node_groups.tf`의 `time_sleep` triggers에 `kubernetes_version = aws_eks_cluster.this[0].version`이 있다. §4에서 `-target`으로 클러스터만 올렸으므로 여기서 따라 바뀐다. 실제 리소스가 아니라 대기 타이머라 영향 없음 |
+| `module.eks.aws_eks_addon.this["coredns"\|"kube-proxy"\|"aws-ebs-csi-driver"\|"metrics-server"]`, `module.eks.aws_eks_addon.before_compute["vpc-cni"\|"eks-pod-identity-agent"]` **update in-place** (`addon_version`) | §2-3의 `1.37기본`과 같은지 확인 |
+
+| 반드시 0건 | |
+|---|---|
+| `module.eks.module.eks_managed_node_group["blue"]` 아래 변경 | blue가 제자리 교체되면 Blue/Green이 아니다 |
+| 위 `time_sleep` 말고 `must be replaced`/`destroy` | 클러스터·IAM·access entry 교체는 전면 중단이 될 수 있다 |
+
 - **blue 노드 그룹에 변경이 없어야 한다.** 20-eks는 `use_latest_ami_release_version = false`로 AMI를 생성 시점에 고정한다(2026-12-29 반영). 그래도 blue에 `release_version` 변경이 보이면 apply하지 말고 원인을 기록한다 (예: tfvars에 `ami_release_version`을 넣었는지).
 
 ```bash
@@ -354,10 +371,12 @@ for ng in blue green; do
     --query 'Activities[].[StartTime,StatusCode,Description,Cause]' --output text
 done
 # 3) 종료된 인스턴스의 종료 이유: Server.SpotInstanceTermination 이면 Spot 회수
+#    ⚠ 종료된 인스턴스는 describe-instances에 약 1시간만 남는다 → 오류를 본 즉시 조회한다 (ASG 활동 내역은 더 오래 남는다)
 aws ec2 describe-instances --region ap-northeast-2 \
   --filters Name=tag:eks:cluster-name,Values=retail-eks Name=instance-state-name,Values=shutting-down,terminated \
   --query 'Reservations[].Instances[].[InstanceId,Tags[?Key==`eks:nodegroup-name`]|[0].Value,StateReason.Code,StateReason.Message]' --output text
 ```
+- 계획 밖 노드 종료 원인은 Spot만이 아니다: ASG **AZRebalance**(AZ 간 대수가 어긋나면 ASG가 한쪽을 늘리고 다른 쪽을 종료. EKS 문서상 이때 **PDB를 지키지 않고** 15분 뒤 강제 종료)도 Cause에 `AZRebalance`/"rebalance"로 나온다. Spot 용량 때문에 green이 한 AZ에 몰려 뜬 경우 생기기 쉽다 → §6에서 AZ 분포를 본 이유.
 - 판정: 내 drain(§7)·삭제(§8)와 무관한 시각에 위 근거가 있으면 **"Spot 이벤트로 인한 오류"로 따로 집계**하고, 업그레이드 판정에서는 빼되 숨기지 않고 리포트에 적는다. 업그레이드 구간 안에서 겹치면 그 구간을 재측정 대상으로 표시한다.
 
 ---
@@ -397,6 +416,13 @@ k6가 끝날 때까지 기다리거나(DURATION), 업그레이드 후 **10분 �
 | **컨트롤 플레인** | ⚠ **업그레이드 후 7일 이내, 1단계만** | EKS 버전 롤백(2026 문서): 조건 = in-place로 올린 클러스터, ACTIVE, **노드가 1.36 이하**(green 1.37이면 먼저 노드를 1.36으로), 애드온 호환, `ROLLBACK_READINESS` insight에 ERROR 없음. `aws eks list-insights ... --filter '{"categories":["ROLLBACK_READINESS"]}'` → `aws eks update-cluster-version --name retail-eks --kubernetes-version 1.36`. 끝나면 tfvars `cluster_version = "1.36"`으로 맞추고 **plan에 클러스터 변경이 없는지** 확인. 7일이 지나면 불가 → 새 클러스터 |
 | **이 프로젝트의 현실적 롤백** | ✅ | 클러스터를 매번 새로 만든다: `make down` → tfvars를 1.36/blue로 되돌림 → `make up-timed` (약 28분). 데이터(RDS 등)도 함께 다시 만들어진다 |
 
+**컨트롤 플레인 롤백 순서** (이 순서를 지킨다. EKS 롤백은 애드온 버전을 되돌리지 않고, ROLLBACK_READINESS 검사에 kubelet·kube-proxy skew와 애드온 호환이 들어 있다 — Rollback 문서):
+1. **노드를 1.36으로**: blue가 남아 있으면 green drain → green 삭제. blue를 지웠으면 `blue = { kubernetes_version = "1.36" }` 재추가 → apply → green drain → 삭제 (또는 `aws eks update-nodegroup-version --nodegroup-name green --kubernetes-version 1.36`, PDB를 지키는 MNG 롤링). 노드가 컨트롤 플레인 목표(1.36)보다 새로우면 안 된다.
+2. **애드온을 §2-3에 기록한 "현재" 버전으로**: 특히 kube-proxy(API 서버보다 새로우면 안 됨 → 1.37용 kube-proxy는 1.36 API 서버에서 skew 위반). `for a in ...; do aws eks update-addon --cluster-name retail-eks --addon-name $a --addon-version <기록값> --region ap-northeast-2; done` → 모두 `ACTIVE`
+3. **ROLLBACK_READINESS insight 확인**: `aws eks start-insights-refresh ...` → `aws eks list-insights --cluster-name retail-eks --region ap-northeast-2 --filter '{"categories":["ROLLBACK_READINESS"]}'` → ERROR/UNKNOWN 0 (`--force`는 쓰지 않는다)
+4. **컨트롤 플레인**: `aws eks update-cluster-version --name retail-eks --kubernetes-version 1.36 --region ap-northeast-2` → `describe-update`가 `type: VersionRollback`, `Successful`
+5. tfvars를 `cluster_version = "1.36"`, node_groups를 실제 상태와 같게 맞추고 `terraform plan`에 변경이 없는지 확인 (애드온 버전 차이가 보이면 기록)
+
 - 롤백할 때도 k6를 켜 둔다 (롤백도 무중단이어야 한다).
 - 에이전트 작업 지시서의 "컨트롤 플레인 다운그레이드 불가"는 **예전 사실**이다. 지금은 위 조건에서 가능하다 (EKS Rollback 문서, 2026-12-29 확인). 다만 Terraform(aws provider)이 버전 **감소**를 그대로 API로 보내는지는 확인하지 않았다 → CLI로 롤백하고 tfvars를 맞추는 방법을 쓴다.
 
@@ -429,7 +455,7 @@ C단계에서 판단할 것:
 | 준비·사전 점검 (§1~2) | 15~20분 | |
 | k6 smoke + baseline | 약 12분 | |
 | 컨트롤 플레인 (§4) | 10~15분 | AWS 문서 "several minutes". Phase 1 생성이 약 15분 |
-| 애드온 (§5) | 5~10분 | 애드온 6개 순차 |
+| 애드온 (§5) | 5~10분 | 애드온 6개를 Terraform이 병렬로 갱신 (가장 느린 하나가 전체 시간) |
 | green 추가 (§6) | 3~6분 | Phase 1 노드 그룹 생성 관찰 |
 | blue drain (§7) | 약 15분 | 노드 3대 × (재스케줄 + Java 기동 30~60초 + ALB Healthy 약 20초 + 관찰 60초) |
 | blue 삭제 (§8) | 5~10분 | 빈 노드 ASG 종료 |

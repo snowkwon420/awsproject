@@ -107,3 +107,16 @@ podDisruptionBudget:
   enabled: false
   minAvailable: 2
   maxUnavailable: 1
+
+# [awsproject patch] upstream 1.6.3에 없는 무중단 설정 (TS-007). 기본값은 upstream 동작과 같다
+# Deployment 업데이트 전략. upstream 템플릿 고정값: maxUnavailable 1
+strategy:
+  type: RollingUpdate
+  rollingUpdate:
+    maxUnavailable: 1
+
+# 비우면 Kubernetes 기본값(30초)
+terminationGracePeriodSeconds:
+
+# 컨테이너 lifecycle 훅 (예: preStop sleep)
+lifecycle: {}

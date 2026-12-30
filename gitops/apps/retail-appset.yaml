@@ -22,7 +22,8 @@ spec:
                   environment: dev
           - list:
               elements:
-                # chart: upstream OCI 차트 이름 조각 (carts만 이미지/차트 이름이 단수 cart)
+                # chart: 차트 디렉터리 이름 조각 (carts만 이미지/차트 이름이 단수 cart)
+                # chartVersion: fork한 upstream 차트 버전 (기록용, 실제 소스는 gitops/charts, TS-007)
                 - svc: ui
                   chart: ui
                   chartVersion: "1.6.3"
@@ -71,10 +72,10 @@ spec:
               cartsTableName: "{{ .metadata.annotations.carts_table_name }}"
               ordersQueueName: "{{ .metadata.annotations.orders_queue_name }}"
               ordersDbEndpoint: "{{ .metadata.annotations.orders_db_endpoint }}"
-        # 4) upstream 차트. OCI는 repoURL에 oci://를 붙이지 않는다 (ArgoCD Helm OCI 규칙)
-        - repoURL: public.ecr.aws/aws-containers
-          chart: "retail-store-sample-{{ .chart }}-chart"
-          targetRevision: "{{ .chartVersion }}"
+        # 4) 서비스 차트: upstream 1.6.3을 fork해 preStop·grace·rollout 전략을 values로 받게 한 것 (gitops/charts/README.md, TS-007)
+        - repoURL: https://github.com/snowkwon420/awsproject
+          targetRevision: main
+          path: "gitops/charts/retail-store-sample-{{ .chart }}-chart"
           helm:
             # 릴리스 이름 = 서비스 이름 → Service/ServiceAccount 이름도 서비스 이름이 된다 (계약 §3)
             releaseName: "{{ .svc }}"

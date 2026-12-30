@@ -1,7 +1,7 @@
 ---
 title: "TS-007-chart-no-prestop"
 type: troubleshooting
-status: open   # C단계에서 실제 영향 확인됨 → fork 차트로 해결 예정
+status: workaround   # fork 차트로 반영, 리허설 재측정으로 확인 예정
 phase: 2
 tags:
   - troubleshooting
@@ -73,6 +73,11 @@ k6 5 VU, 28.8분, 요청 8,971건 → **5xx 29건 + 연결 오류(타임아웃) 
 - 추가 발견: 차트 5개 모두 Deployment `strategy.rollingUpdate.maxUnavailable: 1`이 템플릿에 **고정** → replicas 2에서 배포 때 절반이 먼저 내려간다 (ui 재시작 때 약 23초 동안 ui 1개)
 
 **결론 (런북 §12 판정)**: D단계 전에 차트를 fork해 서비스 5개에 `preStop`, `terminationGracePeriodSeconds`, `maxUnavailable: 0`을 넣고 리허설을 다시 잰다.
+
+## 🔧 반영 (2026-12-30, ADR-016)
+- `gitops/charts/`에 upstream 1.6.3을 원본 그대로 커밋 → `deployment.yaml`이 `strategy`·`terminationGracePeriodSeconds`·`lifecycle`을 values로 받게 패치 (기본값은 upstream과 같음, 렌더링 동일 확인)
+- `common.yaml`: preStop `sleep 15s`(Kubernetes 내장 sleep 액션), grace 45초, `maxUnavailable: 0` / `maxSurge: 1`
+- 남은 확인: 리허설 재측정에서 5xx 0건인지
 
 ## 🛡 재발 방지
 - upstream 차트를 쓸 때 "values로 무엇을 바꿀 수 있는가"를 **도입 시점에** 표로 정리한다 (작업 일지 2026-12-29의 차트별 표).

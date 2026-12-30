@@ -38,3 +38,6 @@ Terraform이 만드는 값(엔드포인트, VPC ID 등)은 ArgoCD cluster secret
 3. Ingress가 하나도 남지 않았는지 확인 (남았으면 멈춘다)
 4. 나머지 ApplicationSet/Application 삭제 (LBC, ESO, Rollouts, Prometheus). Prometheus PVC는 retention policy로 함께 지워진다
 5. Terraform destroy 40 → 30 → 20 → 10
+
+## 서비스 차트 (ADR-016)
+서비스 5개는 upstream OCI가 아니라 `gitops/charts/`(upstream 1.6.3 fork)를 쓴다. preStop·grace·rollout 전략을 values로 받기 위해서다. 자세한 내용: [charts/README.md](charts/README.md)

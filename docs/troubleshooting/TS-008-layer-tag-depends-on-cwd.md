@@ -1,7 +1,7 @@
 ---
 title: "TS-008-layer-tag-depends-on-cwd"
 type: troubleshooting
-status: open   # 코드 수정 예정
+status: resolved
 phase: 2
 tags:
   - troubleshooting
@@ -31,7 +31,7 @@ provider `default_tags`의 `Layer = basename(path.cwd)`. `make`는 `cd terraform
 
 ## ✅ 대응
 - 즉시: plan 파일을 지우고 해당 폴더 안에서 다시 plan → `7 to add, 0 to change` 확인 후 apply
-- 근본: 레이어마다 `Layer` 값을 문자열로 고정 (다음 PR)
+- 근본: 레이어마다 `Layer` 값을 문자열로 고정 (2026-12-30, `terraform/<layer>/versions.tf`). `make`로 실행했을 때와 같은 값이라 기존 리소스에 diff가 없다
 
 ## 📚 배운 점
 - **apply 전에 plan을 읽는 습관이 노드 교체 사고를 막았다** (런북 §5 "허용 목록 밖의 변경은 멈춘다")

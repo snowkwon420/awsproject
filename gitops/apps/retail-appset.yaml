@@ -23,22 +23,16 @@ spec:
           - list:
               elements:
                 # chart: 차트 디렉터리 이름 조각 (carts만 이미지/차트 이름이 단수 cart)
-                # chartVersion: fork한 upstream 차트 버전 (기록용, 실제 소스는 gitops/charts, TS-007)
                 - svc: ui
                   chart: ui
-                  chartVersion: "1.6.3"
                 - svc: catalog
                   chart: catalog
-                  chartVersion: "1.6.3"
                 - svc: carts
                   chart: cart
-                  chartVersion: "1.6.3"
                 - svc: orders
                   chart: orders
-                  chartVersion: "1.6.3"
                 - svc: checkout
                   chart: checkout
-                  chartVersion: "1.6.3"
   template:
     metadata:
       name: "{{ .svc }}"

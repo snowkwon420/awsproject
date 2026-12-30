@@ -14,7 +14,7 @@ ArgoCD가 동기화하는 디렉터리. Terraform(40-platform)은 ArgoCD, cluste
 | `platform/argo-rollouts.yaml` | Application | Argo Rollouts 2.44.2 (Phase 3용) | -2 |
 | `platform/external-secrets-store.yaml` | ApplicationSet | `ClusterSecretStore aws-secrets-manager` (`platform/charts/cluster-secret-store`, region을 annotation에서) | -1 |
 | `platform/kube-prometheus-stack.yaml` | Application | kube-prometheus-stack 96.9.4 + gp3 StorageClass(`platform/manifests/`) | -1 |
-| `apps/retail-appset.yaml` | ApplicationSet | 서비스 5개 (ui, catalog, carts, orders, checkout), upstream 차트 1.6.3 | 0 |
+| `apps/retail-appset.yaml` | ApplicationSet | 서비스 5개 (ui, catalog, carts, orders, checkout), upstream 1.6.3 fork (`gitops/charts`, ADR-016) | 0 |
 | `apps/values/common.yaml`, `apps/values/<svc>.yaml` | Helm values | 공통 → 서비스별 순서로 적용 | |
 | `apps/external-secrets/*.yaml` | ExternalSecret | `catalog-db`, `orders-db`. 서비스 Application 안에서 wave -1 | |
 | `apps/charts/service-extras/` | 로컬 Helm 차트 | 차트 values로 못 만드는 보조 리소스. 지금은 `carts/carts-config` ConfigMap(AWS_REGION 포함) | 서비스 Application 안에서 wave -1 |

@@ -218,7 +218,7 @@ gitops/
     ├── retail-appset.yaml         # ApplicationSet: 서비스 5개
     └── values/<svc>.yaml          # 서비스별 values (+ ExternalSecret 매니페스트)
 ```
-차트 출처: 처음엔 upstream 공개 OCI 차트 `oci://public.ecr.aws/aws-containers/retail-store-sample-<svc>-chart`를 사용하고(구축할 때 경로 확인), Phase 3에서 fork 레포의 차트와 이미지로 바꾼다.
+차트 출처: 처음엔 upstream 공개 OCI 차트 `oci://public.ecr.aws/aws-containers/retail-store-sample-<svc>-chart`를 사용하고(구축할 때 경로 확인), Phase 3에서 fork 레포의 차트와 이미지로 바꾼다. → **변경 (ADR-016)**: Phase 2에서 이 레포 `gitops/charts/`로 fork했다. 이미지는 아직 upstream.
 
 ## 14. 구축 순서와 완료 기준
 

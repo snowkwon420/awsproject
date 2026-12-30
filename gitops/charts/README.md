@@ -10,4 +10,6 @@
 
 - 원본 그대로인 커밋 → 패치 커밋 순서라 `git log -p -- gitops/charts`로 diff만 볼 수 있다
 - 실제 값(preStop 15초 등)은 차트가 아니라 `gitops/apps/values/common.yaml`에서 준다
+- `strategy.type: Recreate`로 바꿀 때는 `rollingUpdate: null`도 함께 준다 (차트 기본 `rollingUpdate`가 병합되어 API가 거부한다, TS-004와 같은 함정)
+- 버전 고정: OCI 태그 대신 **이 레포의 git 커밋**이 차트 버전이다 (ApplicationSet `targetRevision: main`, main은 PR로만 바뀐다)
 - upstream을 올릴 때: 새 버전을 원본 그대로 덮어쓰고 커밋 → `[awsproject patch]` 부분을 다시 적용

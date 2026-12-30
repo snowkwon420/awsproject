@@ -31,22 +31,26 @@ updated: 2026-12-29
 | replicas / PDB / zone 분산 | 2 / `maxUnavailable: 1` / `topologySpreadConstraints` zone, ScheduleAnyway | `gitops/apps/values/common.yaml`, `<svc>.yaml` | Phase 1부터 |
 | readiness probe | 차트 고정값 (ui·carts·orders `/actuator/health/readiness` initialDelay 10s, catalog·checkout `/health`) | 차트 1.6.3 | **values로 못 바꾼다** |
 | liveness probe | 없음 | 차트 1.6.3 | **values로 못 넣는다** |
-| `preStop` | 없음 | 차트 1.6.3 | **values로 못 넣는다** → 아래 "제약" |
-| `terminationGracePeriodSeconds` | 30 (Kubernetes 기본) | 차트 1.6.3 | **values로 못 바꾼다** |
+| `preStop` | **`sleep 15s`** (Kubernetes 내장 sleep 액션) | `gitops/apps/values/common.yaml` + fork 차트 `gitops/charts` | 2026-12-30 추가 (TS-007, ADR-016) |
+| `terminationGracePeriodSeconds` | **45** | 같은 곳 | preStop 15 + Spring graceful 단계당 최대 30 |
+| Deployment rollout 전략 | **`maxUnavailable: 0`, `maxSurge: 1`** (upstream 고정값은 1/25%) | 같은 곳 | 새 파드가 Ready(ui는 ALB Healthy)가 된 뒤에만 옛 파드를 내린다 |
 | 앱 graceful shutdown | ui·carts·orders: Spring Boot `server.shutdown=graceful`(이미지의 `prod` 프로필), 단계당 최대 30초 / catalog(Go): SIGTERM → `srv.Shutdown` 5초 / checkout(Node): SIGTERM → OTel 종료 후 `process.exit(0)` | upstream v1.6.3 소스 | 설정 추가 불필요 (worklog 표 참고) |
 | **LBC pod readiness gate** | ui 네임스페이스 라벨 `elbv2.k8s.aws/pod-readiness-gate-inject=enabled` | `gitops/apps/retail-appset.yaml` `managedNamespaceMetadata` | **Phase 2에서 추가**. 새 ui 파드는 ALB 타깃이 Healthy여야 Ready |
-| ALB deregistration delay | **30초** (기본 300초) | `gitops/apps/values/ui.yaml` `target-group-attributes` | Phase 2에서 추가 |
+| ALB deregistration delay | **45초** (기본 300초) | `gitops/apps/values/ui.yaml` `target-group-attributes` | Phase 2에서 30 → 2026-12-30에 파드 최대 수명(grace 45)에 맞춰 45 |
 | ALB 헬스 체크 | 10초 간격, 타임아웃 5초, healthy 2회, unhealthy 2회 (LBC 기본 15초 간격) | 같은 파일 | Phase 2에서 추가. 새 파드가 약 20초 만에 Healthy |
 
 **시간 값의 관계** (근거: EKS Best Practices "Load balancing" — 파드 삭제 시 kubelet의 SIGTERM과 엔드포인트 제거가 **동시에** 시작되고, LBC가 ALB에서 타깃을 빼는 데 시간이 걸린다):
 
 ```
-파드 삭제 ─┬─ kubelet: [preStop 없음] → SIGTERM → 앱이 새 연결 거부, 진행 중 요청 마무리(≤30s) → 종료 / 30s에 SIGKILL
-           └─ EndpointSlice terminating → LBC → DeregisterTargets → ALB 타깃 draining(최대 30s) → 제거
+파드 삭제 ─┬─ kubelet: preStop sleep 15s (앱은 평소처럼 요청 처리) → SIGTERM → 진행 중 요청 마무리(≤30s) → 종료 / 45s에 SIGKILL
+           └─ EndpointSlice terminating → LBC → DeregisterTargets(리허설 실측 약 2초) → ALB 타깃 draining(최대 45s) → 제거
+              → preStop 15초 안에 ALB·kube-proxy가 새 요청을 끊으므로, SIGTERM 때는 새 요청이 오지 않는다
 ```
 
-- deregistration delay(30초) = grace(30초): ALB가 draining으로 기다려 주는 시간이 파드 수명보다 길 필요가 없다. 기본 300초는 이미 죽은 타깃을 5분간 목록에 남긴다.
-- **제약**: preStop이 없어서 "SIGTERM이 ALB 제거보다 먼저 도착하는" 경쟁을 막을 수 없다. LBC가 타깃을 빼기 전 몇 초 동안 ALB가 이미 연결을 거부하는 파드로 요청을 보내면 **502**가 날 수 있다 (백엔드도 같다: kube-proxy가 iptables를 고치기 전 몇 초 → ui가 500). 차트 1.6.3을 우회(kustomize post-render, mutating webhook)하지 않고 **C단계에서 실제로 몇 건이 나는지 측정**한다. 나오면 Phase 3의 fork 차트에 values를 추가한다 (권장값: `preStop sleep 10s`, `terminationGracePeriodSeconds 30`, `SPRING_LIFECYCLE_TIMEOUT_PER_SHUTDOWN_PHASE=15s`, deregistration delay 30초 유지 — 10 + 15 ≤ 30. Spot은 grace 30초 이하 권장(EKS MNG Spot 문서)).
+- deregistration delay(45초) = grace(45초): ALB가 draining으로 기다려 주는 시간을 파드 최대 수명에 맞춘다. 기본 300초는 이미 죽은 타깃을 5분간 목록에 남긴다.
+- Spot 회수 통지는 2분이다. grace 45초(preStop 포함)는 그 안에 끝난다.
+- ~~**제약**: preStop이 없어서 종료 경쟁을 막을 수 없다~~ → **해결 (2026-12-30)**: C단계 리허설에서 오류 41건이 모두 파드 종료 1~3초 안에 나서(TS-007) 차트를 fork하고 위 값을 넣었다 (ADR-016). 리허설 재측정으로 확인한다.
+- 남을 수 있는 경쟁: 백엔드가 SIGTERM에 유휴 keep-alive 연결을 바로 닫으면(catalog Go `srv.Shutdown`, checkout Node `process.exit`) 그 연결을 다시 쓰던 ui 요청이 500이 될 수 있다. 재측정에서 백엔드 종료 시각의 500을 따로 센다.
 
 ---
 
@@ -58,14 +62,15 @@ aws eks update-kubeconfig --name retail-eks --region ap-northeast-2
 ```
 
 **ui 파드는 재구축 직후 항상 한 번 다시 띄운다** (1-2 → 1-4, 생략하지 않는 단계).
-이유: LBC webhook은 파드를 **만들 때** "그 파드를 고르는 Service를 가리키는 TargetGroupBinding(TGB)이 있는가"를 보고 gate를 넣는다. ArgoCD는 Deployment와 Ingress를 같은 sync에서 적용하므로, 첫 ui 파드는 LBC가 Ingress → ALB → TGB를 만들기 **전에** 생긴다 → 라벨이 있어도 gate가 빠진다. (근본 해결 = Ingress를 Deployment보다 앞선 sync-wave로. 차트 1.6.3은 리소스별 annotation을 못 주므로 Phase 3 fork 차트 때 검토)
+이유: LBC webhook은 파드를 **만들 때** "그 파드를 고르는 Service를 가리키는 TargetGroupBinding(TGB)이 있는가"를 보고 gate를 넣는다. ArgoCD는 Deployment와 Ingress를 같은 sync에서 적용하므로, 첫 ui 파드는 LBC가 Ingress → ALB → TGB를 만들기 **전에** 생긴다 → 라벨이 있어도 gate가 빠진다. (근본 해결 = Ingress를 Deployment보다 앞선 sync-wave로. 이제 fork 차트(ADR-016)가 있어 가능하지만 Service도 함께 앞 wave여야 LBC가 TGB를 만든다 — 후속 과제)
 
 | # | 확인 | 명령 | 기대 |
 |---|---|---|---|
 | 1-1 | ui 네임스페이스 라벨 | `kubectl get ns ui --show-labels` | `elbv2.k8s.aws/pod-readiness-gate-inject=enabled` (다른 4개는 `disabled`) |
 | 1-2 | TGB가 생겼는지 | `kubectl -n ui get targetgroupbindings` | 1개 (`ui` Service를 가리킴). 없으면 ALB가 아직이다 → `make wait-ready`가 끝났는지 확인 |
-| 1-3 | ui 다시 띄우기 | `kubectl -n ui rollout restart deploy/ui && kubectl -n ui rollout status deploy/ui --timeout=5m` | 새 파드 2개 Ready |
+| 1-3 | ui 다시 띄우기 | `kubectl -n ui rollout restart deploy/ui && kubectl -n ui rollout status deploy/ui --timeout=5m` | 새 파드 2개 Ready. `maxUnavailable: 0`이라 도중에도 ui가 2개 아래로 내려가지 않는다 |
 | 1-4 | ui 파드에 readiness gate | `kubectl -n ui get pods -o wide` | `READINESS GATES` 열이 `1/1` |
+| 1-4b | preStop·grace가 들어갔는지 | `kubectl -n ui get deploy ui -o jsonpath='{.spec.template.spec.terminationGracePeriodSeconds} {.spec.template.spec.containers[0].lifecycle} {.spec.strategy.rollingUpdate}'` | `45 {"preStop":{"sleep":{"seconds":15}}} {"maxSurge":1,"maxUnavailable":0}` |
 | 1-5 | ALB 타깃 그룹 속성 | 아래 명령 | `deregistration_delay.timeout_seconds = 30`, 헬스 체크 10초 |
 
 ```bash
@@ -152,6 +157,15 @@ kubectl -n monitoring get pvc -o wide; kubectl get pv -L topology.kubernetes.io/
 - 앱 서비스마다 두 파드가 **다른 노드**에 있어야 한다 (같은 노드면 그 노드 drain 때 PDB가 하나씩 빼 주지만 시간이 늘어난다).
 - **LBC는 replica 2, PDB `maxUnavailable: 1`**(2026-12-29 추가). 두 개가 동시에 내려가지는 않지만, drain 중 LBC 리더가 옮겨지면 몇 초간 타깃 등록·해제가 늦어진다 → ui 파드와 LBC 리더가 같은 노드면 그 노드는 **맨 마지막에** drain한다 (리더: `kubectl -n kube-system get lease aws-load-balancer-controller-leader -o jsonpath='{.spec.holderIdentity}'`).
 - Prometheus PV(gp3)는 한 AZ에 묶여 있다 → green에 같은 AZ 노드가 있어야 Prometheus가 다시 뜬다.
+
+### 2-6b. 노드 여유 자원 (rollout surge용)
+`maxUnavailable: 0` / `maxSurge: 1`이라 배포(`rollout restart`, ArgoCD sync로 values가 바뀔 때)마다 서비스당 파드 1개가 **먼저 더** 떠야 한다. 오토스케일러가 없어 자리가 없으면 surge 파드가 Pending이 되고 롤아웃이 멈춘다 (옛 파드는 계속 서비스하므로 장애는 아니지만 600초 뒤 ArgoCD가 Degraded로 표시).
+```bash
+kubectl describe nodes | grep -A8 "Allocated resources" | grep -E "Name:|cpu|memory"
+kubectl get nodes -L node.kubernetes.io/instance-type    # m6g.medium(1 vCPU)이 섞이면 빠듯하다
+```
+- 기대: 노드 하나 이상에 **CPU 150m, 메모리 512Mi** 이상 여유 (가장 큰 서비스 1개분). 서비스 5개를 동시에 롤링하면(차트 values 변경 직후) 합계 CPU 550m, 메모리 약 2Gi가 필요하다
+- 실패 시: surge 파드 `describe`에 `Insufficient cpu/memory` → 일시적으로 노드 그룹 `desired_size`를 4로(사용자 apply), 또는 green이 떠 있는 동안 sync
 
 ### 2-7. 서브넷 여유 IP
 ```bash
@@ -440,10 +454,12 @@ k6가 끝날 때까지 기다리거나(DURATION), 업그레이드 후 **10분 �
 6. k6 종료 → 리포트 → `make down`
 7. **tfvars를 원래대로**(`cluster_version = "1.36"`, `node_groups` 줄 삭제) — 다음 `make up`이 green으로 뜨지 않게
 
-C단계에서 판단할 것:
-- 5xx 0건 → D단계 그대로 진행
-- 502가 ui 파드 종료 시각에 몰림 → 위 "제약"이 실제로 나타난 것. 메인 세션에 보고: fork 차트(preStop) 도입을 D단계 전으로 당길지 결정 (권장값은 §0, 7-4에서 잰 지연으로 preStop을 확정)
-- 500이 백엔드 파드 종료 시각에 몰림 → kube-proxy 전파 경쟁. 같은 결론(preStop은 백엔드에도 필요)
+C단계에서 판단할 것 (2026-12-29 1차: FAIL 41건 → 차트 fork. 아래는 **재리허설** 기준):
+- **k6 리포트**(`*-report.md`)의 5xx·연결 오류가 0건 → D단계 진행. 실시간 감시 출력이 아니라 리포트로 판정한다 (TS-010)
+- 7-4: 파드 Killing → ALB draining 지연이 preStop 15초보다 충분히 작은지 (1차 실측 약 2초)
+- 계획 밖 Spot 회수에서 난 오류는 `events.log`와 ASG 활동으로 따로 집계한다 (§9)
+- 500이 백엔드 파드 종료 시각에 남으면 keep-alive 경쟁(§0) → ui HTTP 클라이언트 idle 시간 조정을 검토
+- 추가 실험 `rollout restart deploy/ui`: `maxUnavailable: 0`이라 ui 타깃이 **항상 2개 이상**이어야 한다
 
 ---
 
@@ -457,7 +473,7 @@ C단계에서 판단할 것:
 | 컨트롤 플레인 (§4) | 10~15분 | AWS 문서 "several minutes". Phase 1 생성이 약 15분 |
 | 애드온 (§5) | 5~10분 | 애드온 6개를 Terraform이 병렬로 갱신 (가장 느린 하나가 전체 시간) |
 | green 추가 (§6) | 3~6분 | Phase 1 노드 그룹 생성 관찰 |
-| blue drain (§7) | 약 15분 | 노드 3대 × (재스케줄 + Java 기동 30~60초 + ALB Healthy 약 20초 + 관찰 60초) |
+| blue drain (§7) | 약 20분 | 노드 3대 × (재스케줄 + Java 기동 30~60초 + ALB Healthy 약 20초 + 관찰 60초). preStop으로 파드 종료마다 15초 이상 늘어난다 |
 | blue 삭제 (§8) | 5~10분 | 빈 노드 ASG 종료 |
 | 확인·기록 (§10) | 10분 | |
 | `make down` | 약 15분 | Phase 1 |

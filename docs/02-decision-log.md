@@ -30,6 +30,7 @@ updated: 2026-12-23
 | ADR-013 | bootstrap state도 S3 state 버킷에 둔다 | 채택 | 2026-12-23 |
 | ADR-014 | RabbitMQ는 Amazon MQ 대신 클러스터 안에서 운영 | 대체됨 (ADR-015) | 2026-12-23 |
 | ADR-015 | orders 메시징은 Amazon SQS Standard | 채택 | 2026-12-24 |
+| ADR-016 | 서비스 차트를 이 레포로 fork (`gitops/charts`) | 채택 | 2026-12-30 |
 
 ---
 
@@ -146,3 +147,13 @@ updated: 2026-12-23
   - 보안: `guest/guest` 계정 대신 IAM 최소 권한 (orders만 그 큐에 보내기 가능)
   - 대가: 팬아웃이 필요해지면 앱 수정 또는 구조 변경이 필요하다. Standard는 at-least-once·순서 미보장이라 소비자를 붙일 때 멱등 처리를 해야 한다. AWS 전용이며, 로컬 개발은 앱의 `in-memory`를 쓴다
   - 교훈: 인프라 대안을 고르기 전에 **앱이 무엇을 지원하는지**부터 확인한다
+
+## ADR-016
+**서비스 차트를 이 레포로 fork (`gitops/charts`)**
+- 배경: Phase 2 리허설(1.36 그대로 blue → green)에서 k6 오류 41건이 **모두 파드 종료 1~3초 안에** 났다. upstream 차트 1.6.3은 `preStop`, `terminationGracePeriodSeconds`를 values로 받지 않고, Deployment `maxUnavailable: 1`을 템플릿에 고정했다 ([TS-007](troubleshooting/TS-007-chart-no-prestop.md)).
+- 결정: 차트 5개를 원본 그대로 커밋한 뒤, `templates/deployment.yaml`이 `strategy`·`terminationGracePeriodSeconds`·`lifecycle`을 values로 받게만 고친다. **기본값은 upstream 동작과 같게** 두고(렌더링 결과가 OCI 1.6.3과 동일함을 확인), 실제 값은 `gitops/apps/values/common.yaml`(preStop sleep 15초, grace 45초, maxUnavailable 0 / maxSurge 1)에서 준다. ApplicationSet은 public OCI 대신 이 레포 경로를 읽는다.
+- 대안:
+  - fork한 `retail-store-sample-app` 레포에 두기: 앱 코드와 함께 있지만 ArgoCD 소스가 두 레포가 되고 차트 패키징·배포 단계가 생긴다
+  - Kustomize/post-renderer로 upstream 렌더링 결과를 패치: fork는 없지만 ArgoCD 설정이 복잡해지고 패치가 렌더링 결과 구조에 묶인다
+  - upstream에 PR: 장기적으로 맞지만 일정을 우리가 정할 수 없다 (별도로 제안 가능)
+- 결과: 패치 범위가 `[awsproject patch]` 표시와 커밋 하나로 드러난다. upstream을 올릴 때 원본 덮어쓰기 → 패치 재적용이 필요하다. Phase 3(Argo Rollouts)에서 Deployment를 Rollout으로 바꿀 때도 같은 위치를 고친다.

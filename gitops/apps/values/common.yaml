@@ -1,4 +1,4 @@
-# 서비스 5개에 공통으로 적용하는 값 (설계 §6). 키는 upstream 차트 1.6.3의 values.yaml 기준
+# 서비스 5개에 공통으로 적용하는 값 (설계 §6). 키는 fork 차트 gitops/charts(upstream 1.6.3 + 무중단 패치, ADR-016)의 values.yaml 기준
 # 서비스별 값은 <svc>.yaml이 덮어쓴다. 재구축마다 바뀌는 값은 여기에 쓰지 않는다 (retail-appset.yaml에서 주입)
 
 # 노드 1대(Spot 회수, drain)가 빠져도 파드 1개는 남게
@@ -10,3 +10,28 @@ podDisruptionBudget:
   # 차트 기본값이 minAvailable: 2라서 지우지 않으면 PDB에 두 필드가 함께 렌더링되고 API가 거부한다.
   # 지워지지 않더라도 replicas 2에 minAvailable 2면 drain이 막힌다 → null로 키를 지운다
   minAvailable: null
+
+# ── 무중단 종료 (Phase 2 리허설 결과, TS-007) ───────────────────────────────
+# 아래 3개는 fork 차트(gitops/charts)에서만 동작한다. upstream 1.6.3은 이 값을 받지 않는다
+#
+# 파드가 내려갈 때의 순서:
+#   종료 시작 ─┬─ 엔드포인트에서 빠짐 → LBC가 ALB 타깃 deregister (리허설 실측: 약 2초 뒤 draining)
+#              └─ preStop sleep 15초 동안 앱은 계속 요청을 처리 (그 사이 ALB·kube-proxy가 새 요청을 끊는다)
+#   15초 뒤 SIGTERM → 앱 graceful shutdown (Spring prod 프로필 server.shutdown=graceful, 단계당 기본 30초)
+#   terminationGracePeriodSeconds 45 = preStop 15 + 앱 종료 최대 30
+#   ALB deregistration delay 30초(ui Ingress)는 이미 받은 요청이 끝날 시간을 준다
+lifecycle:
+  preStop:
+    # 컨테이너 안에 sleep 바이너리가 없어도 되는 Kubernetes 내장 sleep 액션 (PodLifecycleSleepAction)
+    sleep:
+      seconds: 15
+
+terminationGracePeriodSeconds: 45
+
+# 새 파드가 Ready(ui는 readiness gate로 ALB Healthy까지)가 된 뒤에만 옛 파드를 내린다
+# upstream 고정값 maxUnavailable: 1이면 replicas 2에서 배포마다 절반이 먼저 내려갔다 (리허설 ui 재시작 때 23초간 ui 1개)
+strategy:
+  type: RollingUpdate
+  rollingUpdate:
+    maxUnavailable: 0
+    maxSurge: 1

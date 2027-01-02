@@ -24,7 +24,8 @@ provider "aws" {
     tags = {
       Project   = var.project
       ManagedBy = "terraform"
-      Layer     = basename(path.cwd)
+      # 실행 폴더에 따라 바뀌지 않게 문자열로 고정 (TS-008: -chdir로 plan하면 모든 태그가 바뀌고 노드 교체가 잡혔다)
+      Layer = "30-data"
     }
   }
 }
